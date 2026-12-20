@@ -42,12 +42,13 @@
 
   // Stations along the street (world coordinates, metres). type: npc | stall
   const STATIONS = [
-    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', label: 'Gate keeper' },
-    { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', label: 'Tea stall' },
-    { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', label: 'Noodle stall' },
-    { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', label: 'Fruit stall' },
-    { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', label: 'Lantern stall' },
+    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', signPy: 'kè', label: 'Gate keeper' },
+    { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', signPy: 'chá', label: 'Tea stall' },
+    { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', signPy: 'miàn', label: 'Noodle stall' },
+    { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', signPy: 'guǒ', label: 'Fruit stall' },
+    { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', signPy: 'dēng', label: 'Lantern stall' },
   ];
+  const GATE_SIGNS = [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
 
   // Day 1 — six orders. Each order is a phrase used at a station.
   const MISSIONS = [
@@ -96,7 +97,7 @@
   }
 
   SM.Data = {
-    TONES, PHRASES, STATIONS, MISSIONS,
+    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS,
     phraseById, stationById, pinyinOf, meaningOptions, normalizeHanzi, speechMatches,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

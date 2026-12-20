@@ -13,17 +13,22 @@ SCRAP.Render = (() => {
     return m;
   }
 
-  // Canvas-texture sign with one hanzi glyph.
-  function signTexture(ch, bg, fg) {
+  // Canvas-texture sign: one hanzi glyph with its tone-marked pinyin below.
+  function signTexture(ch, bg, fg, py) {
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 256;
     const c = cv.getContext('2d');
     c.fillStyle = bg; c.fillRect(0, 0, 256, 256);
     c.strokeStyle = 'rgba(255,220,150,0.4)'; c.lineWidth = 10; c.strokeRect(10, 10, 236, 236);
     c.fillStyle = fg;
-    c.font = 'bold 168px "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans SC", serif';
+    c.font = 'bold 150px "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans SC", serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(ch, 128, 138);
+    c.fillText(ch, 128, py ? 108 : 138);
+    if (py) {
+      c.font = '600 44px "Segoe UI", system-ui, sans-serif';
+      c.fillStyle = '#ffe2a6';
+      c.fillText(py, 128, 212);
+    }
     const tex = new THREE.CanvasTexture(cv);
     tex.anisotropy = 4;
     return tex;
@@ -107,11 +112,12 @@ SCRAP.Render = (() => {
     gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), 4.6, 3.1, 0));
     gate.add(box(10.6, 0.55, 0.8, lam(0x6e241c), 0, 6.3, 0));
     gate.add(box(11.4, 0.32, 1.5, lam(0x3a1a14), 0, 6.85, 0));
+    const gs = SCRAP.Data.GATE_SIGNS || [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
     const signFront = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture('夜', '#1a0f0a', '#ffd27a') }));
+      new THREE.MeshBasicMaterial({ map: signTexture(gs[0].ch, '#1a0f0a', '#ffd27a', gs[0].py) }));
     signFront.position.set(-1.4, 5.15, 0.42);
     const signFront2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture('市', '#1a0f0a', '#ffd27a') }));
+      new THREE.MeshBasicMaterial({ map: signTexture(gs[1].ch, '#1a0f0a', '#ffd27a', gs[1].py) }));
     signFront2.position.set(1.4, 5.15, 0.42);
     gate.add(signFront, signFront2);
     scene.add(gate);
@@ -165,7 +171,7 @@ SCRAP.Render = (() => {
       g.add(box(3.6, 0.85, 0.7, wood, 0, 0.75, 0.95));
       g.add(box(3.7, 0.08, 0.8, lam(0x7a5236), 0, 1.2, 0.95));
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25),
-        new THREE.MeshBasicMaterial({ map: signTexture(st.sign, '#170f0c', '#ffd27a') }));
+        new THREE.MeshBasicMaterial({ map: signTexture(st.sign, '#170f0c', '#ffd27a', st.signPy) }));
       sign.position.set(0, 4.35, 0.1);
       g.add(sign);
       g.add(box(1.4, 1.4, 0.08, lam(0x241610), 0, 4.35, 0.03));

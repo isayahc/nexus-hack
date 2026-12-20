@@ -60,6 +60,10 @@ canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; tou
 .x { position:absolute; top:12px; right:12px; background:#161c30; color:var(--fg); border:1px solid var(--line); border-radius:8px; width:34px; height:34px; cursor:pointer; font-size:14px; }
 .hanzi { font-size:64px; line-height:1.1; text-align:center; margin:12px 0 6px; letter-spacing:.06em; font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",serif; }
 .hanzi.small { font-size:40px; margin:4px 0 2px; }
+.ruby { display:inline-flex; gap:14px; justify-content:center; align-items:flex-end; }
+.rcol { display:flex; flex-direction:column; align-items:center; line-height:1; }
+.rcol i { font-style:normal; font-size:.32em; font-weight:700; margin-bottom:7px; letter-spacing:.01em; font-family:system-ui,sans-serif; }
+.rcol b { font-weight:inherit; }
 .syls { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:8px 0; }
 .syl { display:flex; flex-direction:column; align-items:center; gap:1px; background:#131a2e; border:1px solid var(--line); border-bottom:3px solid var(--tc); border-radius:10px; padding:7px 14px; color:var(--fg); cursor:pointer; min-width:64px; }
 .syl .py { font-size:19px; font-weight:700; color:var(--tc); }
@@ -190,12 +194,13 @@ const{Matrix3:e,Vector2:t,Color:n,mergeUniforms:r,Vector3:i,CubeUVReflectionMapp
 
   // Stations along the street (world coordinates, metres). type: npc | stall
   const STATIONS = [
-    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', label: 'Gate keeper' },
-    { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', label: 'Tea stall' },
-    { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', label: 'Noodle stall' },
-    { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', label: 'Fruit stall' },
-    { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', label: 'Lantern stall' },
+    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', signPy: 'kè', label: 'Gate keeper' },
+    { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', signPy: 'chá', label: 'Tea stall' },
+    { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', signPy: 'miàn', label: 'Noodle stall' },
+    { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', signPy: 'guǒ', label: 'Fruit stall' },
+    { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', signPy: 'dēng', label: 'Lantern stall' },
   ];
+  const GATE_SIGNS = [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
 
   // Day 1 — six orders. Each order is a phrase used at a station.
   const MISSIONS = [
@@ -244,7 +249,7 @@ const{Matrix3:e,Vector2:t,Color:n,mergeUniforms:r,Vector3:i,CubeUVReflectionMapp
   }
 
   SM.Data = {
-    TONES, PHRASES, STATIONS, MISSIONS,
+    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS,
     phraseById, stationById, pinyinOf, meaningOptions, normalizeHanzi, speechMatches,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -421,17 +426,22 @@ SCRAP.Render = (() => {
     return m;
   }
 
-  // Canvas-texture sign with one hanzi glyph.
-  function signTexture(ch, bg, fg) {
+  // Canvas-texture sign: one hanzi glyph with its tone-marked pinyin below.
+  function signTexture(ch, bg, fg, py) {
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 256;
     const c = cv.getContext('2d');
     c.fillStyle = bg; c.fillRect(0, 0, 256, 256);
     c.strokeStyle = 'rgba(255,220,150,0.4)'; c.lineWidth = 10; c.strokeRect(10, 10, 236, 236);
     c.fillStyle = fg;
-    c.font = 'bold 168px "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans SC", serif';
+    c.font = 'bold 150px "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans SC", serif';
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(ch, 128, 138);
+    c.fillText(ch, 128, py ? 108 : 138);
+    if (py) {
+      c.font = '600 44px "Segoe UI", system-ui, sans-serif';
+      c.fillStyle = '#ffe2a6';
+      c.fillText(py, 128, 212);
+    }
     const tex = new THREE.CanvasTexture(cv);
     tex.anisotropy = 4;
     return tex;
@@ -515,11 +525,12 @@ SCRAP.Render = (() => {
     gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), 4.6, 3.1, 0));
     gate.add(box(10.6, 0.55, 0.8, lam(0x6e241c), 0, 6.3, 0));
     gate.add(box(11.4, 0.32, 1.5, lam(0x3a1a14), 0, 6.85, 0));
+    const gs = SCRAP.Data.GATE_SIGNS || [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
     const signFront = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture('夜', '#1a0f0a', '#ffd27a') }));
+      new THREE.MeshBasicMaterial({ map: signTexture(gs[0].ch, '#1a0f0a', '#ffd27a', gs[0].py) }));
     signFront.position.set(-1.4, 5.15, 0.42);
     const signFront2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture('市', '#1a0f0a', '#ffd27a') }));
+      new THREE.MeshBasicMaterial({ map: signTexture(gs[1].ch, '#1a0f0a', '#ffd27a', gs[1].py) }));
     signFront2.position.set(1.4, 5.15, 0.42);
     gate.add(signFront, signFront2);
     scene.add(gate);
@@ -573,7 +584,7 @@ SCRAP.Render = (() => {
       g.add(box(3.6, 0.85, 0.7, wood, 0, 0.75, 0.95));
       g.add(box(3.7, 0.08, 0.8, lam(0x7a5236), 0, 1.2, 0.95));
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25),
-        new THREE.MeshBasicMaterial({ map: signTexture(st.sign, '#170f0c', '#ffd27a') }));
+        new THREE.MeshBasicMaterial({ map: signTexture(st.sign, '#170f0c', '#ffd27a', st.signPy) }));
       sign.position.set(0, 4.35, 0.1);
       g.add(sign);
       g.add(box(1.4, 1.4, 0.08, lam(0x241610), 0, 4.35, 0.03));
@@ -909,6 +920,12 @@ SCRAP.UI = (() => {
     const cardEl = el('div', 'panel card', cardWrap);
     let card = null;
 
+    // Ruby layout: tone-marked pinyin above each hanzi character.
+    function rubyHanzi(phrase) {
+      return `<span class="ruby">${phrase.syllables.map((s) =>
+        `<span class="rcol"><i style="color:${TONE_CSS[s.tone]}">${s.py}</i><b>${s.hanzi}</b></span>`).join('')}</span>`;
+    }
+
     function toneChips(phrase, activeIdx) {
       return phrase.syllables.map((s, i) =>
         `<button class="syl ${i === activeIdx ? 'on' : ''}" data-i="${i}" style="--tc:${TONE_CSS[s.tone]}">
@@ -925,7 +942,7 @@ SCRAP.UI = (() => {
       cardEl.innerHTML = `
         <button class="x" id="card-x" title="close">✕</button>
         <div class="chip">${card.label}</div>
-        <div class="hanzi">${p.hanzi}</div>
+        <div class="hanzi ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, idx)}</div>
         <div class="curvebox">
           <canvas class="curve" width="160" height="56"></canvas>
@@ -1067,7 +1084,7 @@ SCRAP.UI = (() => {
       cardEl.innerHTML = `
         <div class="chip">${card.label} · SERVED</div>
         <div class="done-mark">✓</div>
-        <div class="hanzi small">${p.hanzi}</div>
+        <div class="hanzi small ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, -1)}</div>
         <div class="en">${p.en}</div>
         <p class="note">${card.localRight} right · ${card.localWrong} to review</p>
@@ -1318,7 +1335,7 @@ window.SCRAP = window.SCRAP || {};
         const sp = view.stationScreenPos(station.x, station.z, 1.5);
         view.burst(station.x, station.z, 0xffd27a);
         view.sparkle(station.x, station.z, 0xffd27a, 12);
-        ui.toast(`<b class="good">ORDER SERVED</b> — ${phrase.hanzi} · ${phrase.en}`, 2600);
+        ui.toast(`<b class="good">ORDER SERVED</b> — ${phrase.hanzi} ${D.pinyinOf(phrase)} · ${phrase.en}`, 2600);
         A.fanfare();
         const act = activeMission();
         if (!act && !resultsShown) {
@@ -1333,7 +1350,7 @@ window.SCRAP = window.SCRAP || {};
         }
       } else {
         A.correct();
-        ui.toast(`<b class="dim">REVIEWED</b> — ${phrase.hanzi} · ${phrase.en}`, 1600);
+        ui.toast(`<b class="dim">REVIEWED</b> — ${phrase.hanzi} ${D.pinyinOf(phrase)} · ${phrase.en}`, 1600);
       }
     },
   };

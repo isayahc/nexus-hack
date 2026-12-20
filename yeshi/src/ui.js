@@ -91,6 +91,12 @@ SCRAP.UI = (() => {
     const cardEl = el('div', 'panel card', cardWrap);
     let card = null;
 
+    // Ruby layout: tone-marked pinyin above each hanzi character.
+    function rubyHanzi(phrase) {
+      return `<span class="ruby">${phrase.syllables.map((s) =>
+        `<span class="rcol"><i style="color:${TONE_CSS[s.tone]}">${s.py}</i><b>${s.hanzi}</b></span>`).join('')}</span>`;
+    }
+
     function toneChips(phrase, activeIdx) {
       return phrase.syllables.map((s, i) =>
         `<button class="syl ${i === activeIdx ? 'on' : ''}" data-i="${i}" style="--tc:${TONE_CSS[s.tone]}">
@@ -107,7 +113,7 @@ SCRAP.UI = (() => {
       cardEl.innerHTML = `
         <button class="x" id="card-x" title="close">✕</button>
         <div class="chip">${card.label}</div>
-        <div class="hanzi">${p.hanzi}</div>
+        <div class="hanzi ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, idx)}</div>
         <div class="curvebox">
           <canvas class="curve" width="160" height="56"></canvas>
@@ -249,7 +255,7 @@ SCRAP.UI = (() => {
       cardEl.innerHTML = `
         <div class="chip">${card.label} · SERVED</div>
         <div class="done-mark">✓</div>
-        <div class="hanzi small">${p.hanzi}</div>
+        <div class="hanzi small ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, -1)}</div>
         <div class="en">${p.en}</div>
         <p class="note">${card.localRight} right · ${card.localWrong} to review</p>

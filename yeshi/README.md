@@ -23,9 +23,11 @@ Double-click `dist/yeshi.html`. Works offline.
 2. A gold marker floats over the next stall. Walk there (WASD / arrows, or tap
    the street; tap a stall to walk-and-open) and open the order (**E** or the
    button).
-3. **Phrase card** — big hanzi, pinyin syllable chips coloured by tone, a
-   drawn pitch-contour curve for the selected syllable, the English meaning
-   and a short note (e.g. why 一 is *yì* in 一杯茶).
+3. **Phrase card** — big hanzi with tone-marked pinyin in ruby above each
+   character (nǐ 你 hǎo 好), pinyin syllable chips coloured by tone, a drawn
+   pitch-contour curve for the selected syllable, the English meaning and a
+   short note (e.g. why 一 is *yì* in 一杯茶). The 3D stall signs also carry
+   their pinyin (茶 chá, 面 miàn, 果 guǒ, 灯 dēng, 夜市 yèshì).
    - Tap a syllable → hear its tone contour (Web Audio, synthesized offline).
    - **🔊 Hear word** → your device's Mandarin voice if one is installed,
      otherwise it plays the phrase's tone contours.

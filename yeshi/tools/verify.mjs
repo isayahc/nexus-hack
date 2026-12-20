@@ -59,6 +59,8 @@ console.log('\nStations + missions');
   const stationIds = new Set(D.STATIONS.map((s) => s.id));
   const phraseIds = new Set(D.PHRASES.map((p) => p.id));
   check('all stations unique ids', stationIds.size === D.STATIONS.length);
+  check('every station sign carries tone-marked pinyin', D.STATIONS.every((s) => s.sign && s.signPy && s.signPy.length > 0), D.STATIONS.map((s) => `${s.sign} ${s.signPy}`).join(' · '));
+  check('gate signs carry pinyin', D.GATE_SIGNS.length === 2 && D.GATE_SIGNS.every((g) => g.ch && g.py), D.GATE_SIGNS.map((g) => `${g.ch} ${g.py}`).join(' · '));
   check('six orders on day 1', D.MISSIONS.length === 6);
   let ok = true;
   for (const m of D.MISSIONS) if (!phraseIds.has(m.phrase) || !stationIds.has(m.station)) ok = false;

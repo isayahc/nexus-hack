@@ -104,7 +104,7 @@ window.SCRAP = window.SCRAP || {};
         const sp = view.stationScreenPos(station.x, station.z, 1.5);
         view.burst(station.x, station.z, 0xffd27a);
         view.sparkle(station.x, station.z, 0xffd27a, 12);
-        ui.toast(`<b class="good">ORDER SERVED</b> — ${phrase.hanzi} · ${phrase.en}`, 2600);
+        ui.toast(`<b class="good">ORDER SERVED</b> — ${phrase.hanzi} ${D.pinyinOf(phrase)} · ${phrase.en}`, 2600);
         A.fanfare();
         const act = activeMission();
         if (!act && !resultsShown) {
@@ -119,7 +119,7 @@ window.SCRAP = window.SCRAP || {};
         }
       } else {
         A.correct();
-        ui.toast(`<b class="dim">REVIEWED</b> — ${phrase.hanzi} · ${phrase.en}`, 1600);
+        ui.toast(`<b class="dim">REVIEWED</b> — ${phrase.hanzi} ${D.pinyinOf(phrase)} · ${phrase.en}`, 1600);
       }
     },
   };
