@@ -1,0 +1,94 @@
+// Headless verification for YÈSHÌ 夜市 — data integrity + tone/quiz logic.
+// Run: node tools/verify.mjs
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname as _unused, dirname, join } from 'node:path';
+import vm from 'node:vm';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const src = (p) => readFileSync(join(here, '..', 'src', p), 'utf8');
+globalThis.window = globalThis;
+vm.runInThisContext(src('data.js'));
+const D = SCRAP.Data;
+
+let failures = 0;
+function check(name, cond, detail) {
+  console.log((cond ? '  ok  ' : ' FAIL ') + name + (detail ? '  — ' + detail : ''));
+  if (!cond) failures++;
+}
+
+// tone marks per tone (pinyin diacritics)
+const MARKS = {
+  1: 'āēīōūǖĀĒĪŌŪǕ',
+  2: 'áéíóúǘÁÉÍÓÚǗ',
+  3: 'ǎěǐǒǔǚǍĚǏǑǓǙ',
+  4: 'àèìòùǜÀÈÌÒÙǛ',
+};
+
+console.log('\nPhrase data');
+{
+  check('six phrases', D.PHRASES.length === 6, D.PHRASES.map((p) => p.id).join(', '));
+  for (const p of D.PHRASES) {
+    const py = D.pinyinOf(p);
+    const okShape = p.hanzi && p.en && p.syllables.length >= 2;
+    check(`${p.id}: hanzi ${p.hanzi} = syllables joined`, okShape && p.syllables.map((s) => s.hanzi).join('') === p.hanzi, py);
+    let toneOk = true;
+    for (const s of p.syllables) {
+      if (!D.TONES[s.tone]) toneOk = false;
+      const hasMark = [...s.py].some((ch) => (MARKS[s.tone] || '').includes(ch));
+      const hasAnyToneMark = Object.values(MARKS).some((m) => [...s.py].some((ch) => m.includes(ch)));
+      if (s.tone === 5) { if (hasAnyToneMark) toneOk = false; }
+      else if (!hasMark) toneOk = false;
+    }
+    check(`${p.id}: every syllable's tone matches its pinyin diacritic`, toneOk, p.syllables.map((s) => `${s.py}(${s.tone})`).join(' '));
+  }
+}
+
+console.log('\nTone contours (Chao points)');
+{
+  const pts = (t) => D.TONES[t].points;
+  check('1st tone is high and flat', pts(1).every((v) => v === 1));
+  check('2nd tone rises', pts(2).at(-1) > pts(2)[0] && pts(2).every((v, i, a) => i === 0 || v >= a[i - 1]));
+  check('3rd tone dips then rises', Math.min(...pts(3)) < pts(3)[0] && pts(3).at(-1) > Math.max(pts(3)[0], Math.min(...pts(3))));
+  check('4th tone falls', pts(4).at(-1) < pts(4)[0] && pts(4).every((v, i, a) => i === 0 || v <= a[i - 1]));
+  check('neutral is short', D.TONES[5].dur < D.TONES[1].dur);
+}
+
+console.log('\nStations + missions');
+{
+  const stationIds = new Set(D.STATIONS.map((s) => s.id));
+  const phraseIds = new Set(D.PHRASES.map((p) => p.id));
+  check('all stations unique ids', stationIds.size === D.STATIONS.length);
+  check('six orders on day 1', D.MISSIONS.length === 6);
+  let ok = true;
+  for (const m of D.MISSIONS) if (!phraseIds.has(m.phrase) || !stationIds.has(m.station)) ok = false;
+  check('every mission points at a real phrase and station', ok);
+  const usedPhrases = new Set(D.MISSIONS.map((m) => m.phrase));
+  check('every phrase is used by an order', [...phraseIds].every((id) => usedPhrases.has(id)));
+  const byStation = {};
+  for (const m of D.MISSIONS) byStation[m.station] = (byStation[m.station] || 0) + 1;
+  check('gate hosts two orders; tea, noodle, fruit, lantern one each', byStation.gate === 2 && byStation.tea === 1 && byStation.noodle === 1 && byStation.fruit === 1 && byStation.lantern === 1, JSON.stringify(byStation));
+}
+
+console.log('\nQuiz options');
+{
+  for (const p of D.PHRASES) {
+    const opts = D.meaningOptions(p, 42);
+    const ok = opts.length === 3 && new Set(opts).size === 3 && opts.includes(p.en);
+    check(`${p.id}: 3 unique meaning options incl. correct`, ok, opts.join(' | '));
+  }
+  const a = D.meaningOptions(D.PHRASES[0], 7).join('|'), b = D.meaningOptions(D.PHRASES[0], 7).join('|');
+  check('meaning options deterministic for a seed', a === b);
+}
+
+console.log('\nSpeech matching');
+{
+  check('exact match', D.speechMatches('一杯茶', '一杯茶'));
+  check('tolerates punctuation/spaces', D.speechMatches('多少钱？', '多少钱'));
+  check('accepts longer recognized sentence', D.speechMatches('谢谢', '谢谢你'));
+  check('rejects different words', !D.speechMatches('一杯茶', '一碗面'));
+  check('empty input is not a match', !D.speechMatches('你好', ''));
+}
+
+console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'all checks passed'));
+process.exit(failures ? 1 : 0);

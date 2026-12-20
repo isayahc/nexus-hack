@@ -1,0 +1,154 @@
+// YÈSHÌ 夜市 — audio: offline tone-contour synthesis + optional device voice/mic.
+// Tone contours are synthesized with Web Audio (always available, no assets).
+// Device voice (speechSynthesis) and speech recognition are optional browser
+// features and may use online services — the UI labels them as such.
+(function (root) {
+  const SM = root.SCRAP = root.SCRAP || {};
+  const D = SM.Data;
+
+  let ctx = null, master = null, muted = false;
+
+  function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.5;
+      master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  // Hz for a normalized pitch level 0..1
+  function hz(v) { return 105 + v * 115; }
+
+  // Schedule one tone contour: two oscillators through a low-pass, pitch curve
+  // following the Chao contour points. `when` = AudioContext time offset.
+  function playTone(tone, when) {
+    const c = ensure();
+    if (!c || muted) return;
+    const T = D.TONES[tone];
+    if (!T) return;
+    const t0 = c.currentTime + (when || 0);
+    const dur = T.dur;
+    const curve = new Float32Array(T.points.length);
+    for (let i = 0; i < T.points.length; i++) curve[i] = hz(T.points[i]);
+
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.03);
+    g.gain.setValueAtTime(0.22, t0 + dur - 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1400;
+    filter.Q.value = 1.2;
+
+    const o1 = c.createOscillator();
+    o1.type = 'sawtooth';
+    o1.frequency.setValueCurveAtTime(curve, t0, dur);
+    const o2 = c.createOscillator();
+    o2.type = 'triangle';
+    const curve2 = new Float32Array(T.points.length);
+    for (let i = 0; i < T.points.length; i++) curve2[i] = hz(T.points[i]) * 2;
+    o2.frequency.setValueCurveAtTime(curve2, t0, dur);
+    const g2 = c.createGain();
+    g2.gain.value = 0.18;
+
+    o1.connect(filter);
+    o2.connect(g2); g2.connect(filter);
+    filter.connect(g);
+    g.connect(master);
+    o1.start(t0); o2.start(t0);
+    o1.stop(t0 + dur + 0.03); o2.stop(t0 + dur + 0.03);
+  }
+
+  // Play all syllables of a phrase in sequence.
+  function playPhrase(syllables) {
+    let when = 0.02;
+    for (const s of syllables) {
+      playTone(s.tone, when);
+      when += (D.TONES[s.tone].dur || 0.45) + 0.08;
+    }
+  }
+
+  // ---- small UI sounds ---------------------------------------------------------
+  function blip(freq, dur, type, vol) {
+    const c = ensure();
+    if (!c || muted) return;
+    const t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function correct() { blip(660, 0.12, 'triangle', 0.08); setTimeout(() => blip(990, 0.18, 'triangle', 0.07), 90); }
+  function wrong() { blip(180, 0.18, 'sawtooth', 0.06); }
+  function ui() { blip(520, 0.05, 'sine', 0.04); }
+  function fanfare() {
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f, 0.3, 'triangle', 0.08), i * 110));
+  }
+
+  // ---- optional: device voice (speechSynthesis) -----------------------------------
+  function zhVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    return vs.find((v) => /^zh([-_]|$)/i.test(v.lang) && /CN|Hans|Hanyu/i.test(v.lang + ' ' + v.name)) ||
+           vs.find((v) => /^zh/i.test(v.lang)) || null;
+  }
+  function hasDeviceVoice() { return !!zhVoice(); }
+  // Speak with the device voice. Returns false if unavailable (caller falls back
+  // to synthesized tone contours).
+  function speak(text) {
+    const v = zhVoice();
+    if (!v || muted) return false;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = v.lang; u.voice = v; u.rate = 0.78;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---- optional: speech recognition -------------------------------------------------
+  function recognitionAvailable() {
+    return typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+  // listen({onResult(heardText), onError(msg), onEnd()}) -> stop()
+  function listen(handlers) {
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) { handlers.onError && handlers.onError('unsupported'); return () => {}; }
+    const rec = new Ctor();
+    rec.lang = 'zh-CN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 3;
+    let done = false;
+    rec.onresult = (ev) => {
+      done = true;
+      const alts = [];
+      const res = ev.results[ev.results.length - 1];
+      for (let i = 0; i < res.length; i++) alts.push(res[i].transcript);
+      handlers.onResult && handlers.onResult(alts);
+    };
+    rec.onerror = (ev) => { done = true; handlers.onError && handlers.onError(ev.error || 'error'); };
+    rec.onend = () => { handlers.onEnd && handlers.onEnd(done); };
+    try { rec.start(); } catch (e) { handlers.onError && handlers.onError('start-failed'); return () => {}; }
+    return () => { try { rec.abort(); } catch (e) {} };
+  }
+
+  function toggleMute() { muted = !muted; return muted; }
+  function isMuted() { return muted; }
+
+  SM.Audio = {
+    playTone, playPhrase, correct, wrong, ui, fanfare,
+    hasDeviceVoice, speak, recognitionAvailable, listen,
+    toggleMute, isMuted, hz,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
