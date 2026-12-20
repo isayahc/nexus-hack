@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Show Me — ask a question, watch it happen</title>
+<style id="sm-style">:root { --bg:#0e1014; --panel:rgba(16,18,22,.82); --line:#30363d; --fg:#e9edf1; --dim:#91a6bc; --accent:#f5c84b; --blue:#a6d0ff; --good:#3ddc84; --bad:#ff5a4a; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif; -webkit-user-select:none; user-select:none; }
+canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+#ui { position:fixed; inset:0; z-index:5; pointer-events:none; }
+#ui > * { pointer-events:auto; }
+.hidden { display:none !important; }
+.dim { color:var(--dim); }
+.gold { color:var(--accent); }
+
+.chip { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--accent); }
+.chip i { color:var(--dim); font-style:normal; }
+
+/* ---------- landing ---------- */
+.landing { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+  padding:0 min(9vw,120px); background:linear-gradient(90deg, rgba(14,16,20,.94) 0%, rgba(14,16,20,.72) 55%, rgba(14,16,20,.25) 100%); }
+.landing h1 { font-size:clamp(44px,8vw,100px); line-height:1; letter-spacing:-.04em; margin:14px 0 10px; }
+.landing h1 em { font-style:italic; color:var(--accent); }
+.landing .tag { color:#b4beca; font-size:17px; margin:0 0 28px; }
+.askrow { display:flex; gap:10px; width:min(680px, 92vw); }
+.askrow .q { flex:1; min-width:0; background:#191d23; color:var(--fg); border:1px solid var(--line); border-radius:10px;
+  padding:14px 16px; font:inherit; font-size:16px; -webkit-user-select:text; user-select:text; }
+.askrow .q::placeholder { color:#6c7a8c; }
+.askrow .q:focus { outline:2px solid var(--blue); outline-offset:1px; border-color:transparent; }
+.big { background:#191d23; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:14px 24px;
+  font:inherit; font-size:16px; font-weight:700; letter-spacing:.04em; cursor:pointer; white-space:nowrap; }
+.big:hover { border-color:var(--blue); }
+.big.yellow { background:var(--accent); border-color:var(--accent); color:#14161a; font-style:italic; }
+.suggest { margin-top:12px; font-size:13.5px; color:var(--accent); background:rgba(245,200,75,.08); border:1px solid rgba(245,200,75,.35);
+  border-radius:8px; padding:8px 12px; max-width:min(680px,92vw); }
+.examples { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:22px; max-width:min(760px,92vw); }
+.exlabel { font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+.ex { background:#14181d; color:#c8d3df; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font:inherit; font-size:13px; cursor:pointer; }
+.ex:hover { border-color:var(--accent); color:var(--fg); }
+.foot { margin-top:26px; font-size:12.5px; }
+
+/* ---------- stage ---------- */
+.hud { background:var(--panel); border:1px solid var(--line); border-radius:10px; backdrop-filter:blur(6px); }
+.topbar { position:absolute; top:12px; left:12px; right:12px; display:flex; align-items:center; gap:12px; padding:8px 12px; flex-wrap:wrap; }
+.askrow.compact { flex:1; min-width:200px; max-width:520px; }
+.askrow.compact .q { padding:9px 12px; font-size:14px; border-radius:8px; }
+.hbtn { background:#191d23; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.hbtn:hover { border-color:var(--blue); }
+.hbtn.gold { border-color:var(--accent); color:var(--accent); font-weight:700; letter-spacing:.04em; }
+.fps { margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; }
+.suggest.stage-suggest, .stage > .suggest { position:absolute; top:64px; left:50%; transform:translateX(-50%); margin:0; }
+
+.bottom { position:absolute; left:12px; right:12px; bottom:12px; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; }
+.bottom > * { pointer-events:auto; }
+.say { max-width:min(760px, 94vw); padding:10px 16px; font-size:15px; line-height:1.45; text-align:center; color:#dfe7ef; }
+.controls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; padding:8px 10px; }
+.ctl { background:#191d23; color:var(--fg); border:1px solid var(--line); border-radius:9px; min-height:44px; padding:0 16px;
+  font:inherit; font-size:14px; font-weight:600; letter-spacing:.03em; cursor:pointer; touch-action:manipulation; }
+.ctl:hover { border-color:var(--blue); }
+.ctl:active { transform:translateY(1px); }
+.ctl.brake { border-color:var(--bad); color:#ffd9d3; background:rgba(255,90,74,.14); }
+.ctl.brake:hover { background:rgba(255,90,74,.25); }
+.ctl.yellow { border-color:var(--accent); color:var(--accent); }
+.ctl.yellow:hover { background:rgba(245,200,75,.12); }
+.count { min-width:84px; text-align:center; font-variant-numeric:tabular-nums; font-size:14px; padding:0 4px; }
+
+@media (max-width: 720px) {
+  .landing { padding:0 22px; }
+  .landing h1 { font-size:56px; }
+  .askrow { flex-direction:column; }
+  .askrow .big { width:100%; }
+  .topbar { gap:8px; padding:8px 10px; }
+  .topbar .chip { display:none; }
+  .askrow.compact { max-width:none; }
+  .say { font-size:14px; padding:8px 12px; }
+  .ctl { padding:0 12px; font-size:13px; }
+  .count { min-width:64px; }
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<script id="app-config" type="application/json">null</script>
+<script id="showme-core" type="text/plain">// Show Me — question interpreter.
+// Local, deterministic, offline: turns a plain-language question into a
+// traffic scenario. Unsupported questions get a concrete suggestion instead.
+// Works in browser and Node (tools/verify.mjs).
+(function (root) {
+  const SM = root.SM = root.SM || {};
+
+  const TRAFFIC_WORDS = /\b(traffic|jam|jams|jammed|cars?|vehicles?|road|roads|highway|freeway|motorway|loop|commute|driv(e|er|ers|ing)|brak(e|es|ing)|slowdown|phantom|bottleneck|congest(ion|ed)?)\b/i;
+  const BRAKE_WORDS = /\b(brak(e|es|ing)|slam(s|med)?|stops?|stopped|hit the brakes|one (car|driver)|suddenly|emergency)\b/i;
+
+  const MIN_CARS = 4, MAX_CARS = 60, DEFAULT_CARS = 30;
+
+  function extractCars(text) {
+    // "show me 30 cars", "what happens with 12 cars", "20 vehicles", "show 45"
+    let m = text.match(/\b(\d{1,3})\s*(?:cars?|vehicles?|drivers?)\b/i);
+    if (!m) m = text.match(/\b(?:show|use|with|make it|try)\s+(?:me\s+)?(\d{1,3})\b/i);
+    if (!m) m = text.match(/\b(\d{1,3})\s*(?:on the|around|in the|traffic|loop)\b/i);
+    if (!m) return null;
+    return Math.max(MIN_CARS, Math.min(MAX_CARS, parseInt(m[1], 10)));
+  }
+
+  // interpret(text) -> { ok, config?, suggestion?, why? }
+  function interpret(text) {
+    const q = String(text == null ? '' : text).trim();
+    if (!q) {
+      return { ok: false, suggestion: 'Ask a traffic question — try "Why does traffic jam when nobody crashed?" or "Show me 30 cars".' };
+    }
+    const cars = extractCars(q);
+    const traffic = TRAFFIC_WORDS.test(q);
+    if (!traffic && cars === null) {
+      return { ok: false, suggestion: 'Show Me only knows traffic loops so far. Try "Why does traffic jam when nobody crashed?" or "Show me 30 cars".' };
+    }
+    const autoBrake = BRAKE_WORDS.test(q);
+    return {
+      ok: true,
+      config: {
+        question: q,
+        cars: cars === null ? DEFAULT_CARS : cars,
+        autoBrake,
+      },
+    };
+  }
+
+  SM.Parse = { interpret, extractCars, MIN_CARS, MAX_CARS, DEFAULT_CARS };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+// Show Me — traffic loop simulation (Intelligent Driver Model on a ring).
+// Fixed-timestep, deterministic. No rendering, no DOM. Works in Node too.
+//
+// Each driver reacts to the car directly ahead: keeps a safe gap and brakes
+// when the gap closes. At higher density that reaction is enough for a small
+// slowdown to amplify into a stop-and-go wave that travels backward around
+// the loop — a phantom traffic jam with no crash and no obstacle.
+(function (root) {
+  const SM = root.SM = root.SM || {};
+
+  const LOOP_LEN = 420;        // loop length in metres
+  const CAR_LEN = 4.2;         // metres
+  const S0 = 1.6;              // minimum gap (m)
+  const V0 = 16;               // desired speed (m/s) ~ 58 km/h
+  const T_HEAD = 1.15;         // desired time headway (s)
+  const A_MAX = 1.3;           // max acceleration (m/s^2)
+  const B_COMF = 2.4;          // comfortable deceleration (m/s^2)
+  const BRAKE_HOLD = 1.7;      // seconds a braked car is held at a stop
+  const DT = 1 / 60;
+
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function createSim(opts) {
+    opts = opts || {};
+    const sim = {
+      n: 0,
+      seed: opts.seed === undefined ? 1 : opts.seed >>> 0,
+      t: 0,
+      cars: [],              // {x, v, a, braking, isBrakeCar}
+      brakeTimer: 0,
+      brakeCar: -1,
+      events: [],            // 'brake' | 'release'
+      // wave tracking
+      everBraked: false,
+      slowRun: 0,            // consecutive seconds with >= 3 slow cars after a brake
+      waveFormed: false,
+      stats: { meanV: V0, slow: 0, minV: V0, maxV: V0 },
+    };
+    setCars(sim, opts.cars === undefined ? 30 : opts.cars);
+    return sim;
+  }
+
+  function setCars(sim, n) {
+    n = Math.max(4, Math.min(60, Math.round(n)));
+    const rng = makeRng(sim.seed);
+    sim.n = n;
+    sim.cars = [];
+    sim.brakeTimer = 0;
+    sim.brakeCar = -1;
+    sim.everBraked = false;
+    sim.slowRun = 0;
+    sim.waveFormed = false;
+    const spacing = LOOP_LEN / n;
+    for (let i = 0; i < n; i++) {
+      const jitter = (rng() - 0.5) * Math.min(1.2, spacing * 0.15);
+      sim.cars.push({
+        x: (i * spacing + jitter + LOOP_LEN) % LOOP_LEN,
+        v: V0 * (0.92 + 0.08 * rng()),
+        a: 0,
+        braking: false,
+        isBrakeCar: false,
+      });
+    }
+    sim.cars.sort((p, q) => p.x - q.x);
+    sim.t = 0;
+    updateStats(sim);
+  }
+
+  // IDM acceleration for a car with gap s to its leader and closing speed dv
+  function idm(v, s, dv) {
+    s = Math.max(s, 0.1);
+    const sStar = S0 + Math.max(0, v * T_HEAD + (v * dv) / (2 * Math.sqrt(A_MAX * B_COMF)));
+    return A_MAX * (1 - Math.pow(v / V0, 4) - (sStar / s) * (sStar / s));
+  }
+
+  // Brake a specific car (default: car 0 in the sorted order — deterministic)
+  function brake(sim, carIndex) {
+    if (sim.brakeTimer > 0) return;
+    if (carIndex === undefined) carIndex = 0;
+    const car = sim.cars[carIndex % sim.n];
+    sim.brakeCar = carIndex % sim.n;
+    car.isBrakeCar = true;
+    car.braking = true;
+    sim.brakeTimer = BRAKE_HOLD;
+    sim.everBraked = true;
+    sim.events.push('brake');
+  }
+
+  function step(sim) {
+    const cars = sim.cars, n = sim.n;
+    if (sim.brakeTimer > 0) {
+      sim.brakeTimer -= DT;
+      if (sim.brakeTimer <= 0) {
+        sim.brakeTimer = 0;
+        if (sim.brakeCar >= 0 && cars[sim.brakeCar]) {
+          cars[sim.brakeCar].braking = false;
+          cars[sim.brakeCar].isBrakeCar = false;
+        }
+        sim.brakeCar = -1;
+        sim.events.push('release');
+      }
+    }
+    // accelerations (computed from current state, then integrated)
+    for (let i = 0; i < n; i++) {
+      const c = cars[i];
+      if (c.braking) { c.a = -B_COMF * 4; c.v = 0; continue; }
+      const leader = cars[(i + 1) % n];
+      let gap = leader.x - c.x;
+      if (gap <= 0) gap += LOOP_LEN;            // wrap around the ring
+      gap -= CAR_LEN;
+      const dv = c.v - leader.v;
+      c.a = idm(c.v, gap, dv);
+    }
+    for (let i = 0; i < n; i++) {
+      const c = cars[i];
+      if (c.braking) { c.v = 0; continue; }
+      c.v = Math.max(0, c.v + c.a * DT);
+      c.x = (c.x + c.v * DT) % LOOP_LEN;
+    }
+    sim.t += DT;
+    updateStats(sim);
+    // wave tracking: after a brake, does the slowdown persist around the loop?
+    if (sim.everBraked && sim.brakeTimer <= 0) {
+      if (sim.stats.slow >= 3) {
+        sim.slowRun += DT;
+        if (sim.slowRun >= 3.5) sim.waveFormed = true;
+      } else if (!sim.waveFormed) {
+        sim.slowRun = Math.max(0, sim.slowRun - DT * 0.5);
+      }
+    }
+  }
+
+  function updateStats(sim) {
+    let sum = 0, slow = 0, minV = Infinity, maxV = 0;
+    for (const c of sim.cars) {
+      sum += c.v;
+      if (c.v < 0.32 * V0) slow++;
+      if (c.v < minV) minV = c.v;
+      if (c.v > maxV) maxV = c.v;
+    }
+    sim.stats.meanV = sim.n ? sum / sim.n : 0;
+    sim.stats.slow = slow;
+    sim.stats.minV = sim.n ? minV : 0;
+    sim.stats.maxV = maxV;
+  }
+
+  // One plain-language sentence describing what is happening right now.
+  function explain(sim) {
+    const n = sim.n;
+    const { meanV, slow } = sim.stats;
+    if (sim.brakeTimer > 0) {
+      return `One driver hit the brakes — watch the car behind react, then the one behind that.`;
+    }
+    if (sim.waveFormed) {
+      return `One moment of braking rippled backward around the loop: each driver reacted a little late, so the jam keeps circling even though the road is clear.`;
+    }
+    if (slow >= 3) {
+      return `A slow patch is forming — cars bunch up behind it as each driver reacts to the gap ahead.`;
+    }
+    if (sim.everBraked && meanV > 0.75 * V0) {
+      return `The slowdown faded: with this much space between cars, everyone got back up to speed.`;
+    }
+    if (n >= 22) {
+      return `With ${n} cars this close together, everyone is holding a tight gap — one small reaction is enough to start a chain of braking.`;
+    }
+    return `With ${n} cars on the loop, everyone holds an even gap and traffic keeps rolling.`;
+  }
+
+  SM.Sim = {
+    LOOP_LEN, CAR_LEN, V0, DT, BRAKE_HOLD,
+    createSim, setCars, brake, step, explain,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+// Show Me — Canvas 2D renderer for the traffic loop.
+// Reads simulation state; never writes it. Stadium-shaped loop mapped to the
+// viewport; cars are oriented along the track and coloured by speed so the
+// stop-and-go wave is visible as a red patch drifting backward.
+(function (root) {
+  const SM = root.SM = root.SM || {};
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mix(c1, c2, t) {
+    return [Math.round(lerp(c1[0], c2[0], t)), Math.round(lerp(c1[1], c2[1], t)), Math.round(lerp(c1[2], c2[2], t))];
+  }
+  const FAST = [42, 182, 216];    // cyan
+  const MID = [245, 200, 75];     // amber
+  const SLOW = [255, 90, 74];     // red
+
+  function speedColor(ratio) {
+    // ratio 0..1 (v / V0)
+    if (ratio >= 0.55) return mix(MID, FAST, Math.min(1, (ratio - 0.55) / 0.35));
+    return mix(SLOW, MID, Math.min(1, ratio / 0.55));
+  }
+
+  function create(canvas) {
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0, dpr = 1;
+    let geo = null;     // track geometry in CSS px
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = canvas.clientWidth || window.innerWidth;
+      H = canvas.clientHeight || window.innerHeight;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      computeGeo();
+    }
+
+    function computeGeo() {
+      // stadium track: bottom straight (L->R), right arc up, top straight (R->L), left arc down
+      const R = Math.max(54, Math.min(H * 0.27, W * 0.23));
+      const S = Math.max(40, Math.min(W * 0.44, W / 2 - R - 46));
+      const cx = W / 2;
+      const cy = H * 0.5 + 6;
+      const L = SM.Sim.LOOP_LEN;
+      const pxLen = 2 * S + 2 * Math.PI * R;
+      const k = pxLen / L;                         // px per metre
+      const carLen = Math.max(18, Math.min(46, 4.2 * k * 1.15));
+      geo = { R, S, cx, cy, pxLen, k, carLen, roadW: carLen * 1.28 };
+    }
+
+    // sim metres -> CSS px position + heading. Follows the same order the
+    // track is stroked: top straight (L->R) -> right arc (down) -> bottom
+    // straight (R->L) -> left arc (up).
+    function posAt(s) {
+      const { R, S, cx, cy, pxLen } = geo;
+      const L = SM.Sim.LOOP_LEN;
+      let d = ((((s % L) + L) % L) / L) * pxLen;    // sim metres -> px along the track
+      const arc = Math.PI * R;
+      if (d < S) {                                  // top straight, moving right
+        return { x: cx - S / 2 + d, y: cy - R, ang: 0 };
+      }
+      d -= S;
+      if (d < arc) {                                // right arc, moving down
+        const a = -Math.PI / 2 + d / R;
+        return { x: cx + S / 2 + Math.cos(a) * R, y: cy + Math.sin(a) * R, ang: Math.atan2(Math.cos(a), -Math.sin(a)) };
+      }
+      d -= arc;
+      if (d < S) {                                  // bottom straight, moving left
+        return { x: cx + S / 2 - d, y: cy + R, ang: Math.PI };
+      }
+      d -= S;
+      const a = Math.PI / 2 + d / R;                // left arc, moving up
+      return { x: cx - S / 2 + Math.cos(a) * R, y: cy + Math.sin(a) * R, ang: Math.atan2(Math.cos(a), -Math.sin(a)) };
+    }
+
+    function trackPath() {
+      const { R, S, cx, cy } = geo;
+      ctx.beginPath();
+      ctx.arc(cx + S / 2, cy, R, -Math.PI / 2, Math.PI / 2, false);      // right arc top->bottom (clockwise in canvas coords)
+      ctx.lineTo(cx - S / 2, cy + R);
+      ctx.arc(cx - S / 2, cy, R, Math.PI / 2, Math.PI * 1.5, false);
+      ctx.closePath();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function draw(sim, time) {
+      if (!geo) computeGeo();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // background
+      ctx.fillStyle = '#0e1014';
+      ctx.fillRect(0, 0, W, H);
+      const g = ctx.createRadialGradient(W / 2, H * 0.48, 40, W / 2, H * 0.48, Math.max(W, H) * 0.75);
+      g.addColorStop(0, 'rgba(42,182,216,0.055)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      // faint dot grid
+      ctx.fillStyle = 'rgba(160,180,200,0.05)';
+      const step = 34;
+      for (let y = 20; y < H; y += step) for (let x = 20; x < W; x += step) {
+        ctx.fillRect(x, y, 1.4, 1.4);
+      }
+
+      // road: shoulder, surface, dashed centre line
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      trackPath();
+      ctx.strokeStyle = '#171b21';
+      ctx.lineWidth = geo.roadW + 10;
+      ctx.stroke();
+      trackPath();
+      ctx.strokeStyle = '#2a3038';
+      ctx.lineWidth = geo.roadW;
+      ctx.stroke();
+      trackPath();
+      ctx.strokeStyle = 'rgba(160,176,196,0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([geo.carLen * 0.55, geo.carLen * 0.55]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // cars
+      const L = SM.Sim.LOOP_LEN;
+      const cl = geo.carLen, cw = cl * 0.52;
+      for (let i = 0; i < sim.cars.length; i++) {
+        const c = sim.cars[i];
+        const p = posAt(c.x);
+        const ratio = Math.max(0, Math.min(1, c.v / SM.Sim.V0));
+        const col = speedColor(ratio);
+        const rgb = `rgb(${col[0]},${col[1]},${col[2]})`;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.ang);
+
+        // soft glow for slow / braking cars
+        if (c.braking) {
+          const pulse = 0.55 + 0.45 * Math.sin(time * 14);
+          ctx.fillStyle = `rgba(255,90,74,${0.22 + 0.2 * pulse})`;
+          ctx.beginPath(); ctx.arc(0, 0, cl * 1.15, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = `rgba(255,90,74,${0.75 * pulse})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, cl * (0.95 + 0.25 * (1 - pulse)), 0, Math.PI * 2); ctx.stroke();
+        } else if (ratio < 0.32) {
+          ctx.fillStyle = 'rgba(255,90,74,0.13)';
+          ctx.beginPath(); ctx.arc(0, 0, cl * 0.95, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // body (rounded rect, nose points +x)
+        roundRect(-cl / 2, -cw / 2, cl, cw, cw * 0.36);
+        ctx.fillStyle = rgb;
+        ctx.fill();
+        // windshield
+        roundRect(cl * 0.02, -cw * 0.34, cl * 0.2, cw * 0.68, cw * 0.18);
+        ctx.fillStyle = 'rgba(10,14,20,0.62)';
+        ctx.fill();
+        // headlight
+        ctx.fillStyle = 'rgba(255,240,200,0.85)';
+        ctx.fillRect(cl * 0.44, -cw * 0.3, cl * 0.05, cw * 0.16);
+        ctx.fillRect(cl * 0.44, cw * 0.14, cl * 0.05, cw * 0.16);
+        // brake lights when decelerating hard
+        if (c.a < -0.6 || c.braking) {
+          ctx.fillStyle = '#ff5a4a';
+          ctx.fillRect(-cl * 0.49, -cw * 0.34, cl * 0.05, cw * 0.22);
+          ctx.fillRect(-cl * 0.49, cw * 0.12, cl * 0.05, cw * 0.22);
+        }
+        ctx.restore();
+      }
+
+      // legend (inside the loop, tiny): stopped -> cruising
+      const lx = geo.cx - 86, ly = geo.cy;
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(145,166,188,0.9)';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('stopped', lx, ly);
+      const grad = ctx.createLinearGradient(lx + 50, 0, lx + 114, 0);
+      grad.addColorStop(0, 'rgb(255,90,74)');
+      grad.addColorStop(0.5, 'rgb(245,200,75)');
+      grad.addColorStop(1, 'rgb(42,182,216)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(lx + 52, ly - 3, 64, 6);
+      ctx.fillStyle = 'rgba(145,166,188,0.9)';
+      ctx.fillText('cruising', lx + 122, ly);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    return { draw, resize, posAt: (s) => posAt(s) };
+  }
+
+  SM.Render = { create, speedColor };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+// Show Me — app glue: question landing, sim stage, controls, standalone export.
+// Runs inside the shell (index.html): reads #app-config (null on the live app,
+// JSON in an exported file), builds the whole UI in JS, and exports itself.
+(function () {
+  const SM = window.SM;
+  const Parse = SM.Parse, Sim = SM.Sim, Render = SM.Render;
+
+  const canvas = document.getElementById('gl');
+  const view = Render.create(canvas);
+
+  // --- embedded config (exported files boot straight into their own setup) ---
+  let embedded = null;
+  try {
+    const raw = (document.getElementById('app-config') || {}).textContent || '';
+    const t = raw.trim();
+    if (t && t !== 'null') embedded = JSON.parse(t);
+  } catch (e) { embedded = null; }
+  if (embedded && !(embedded.cars >= 4)) embedded = null;
+
+  // --- state ------------------------------------------------------------------
+  let sim = null;
+  let config = null;            // { question, cars, autoBrake }
+  let stage = false;            // false = landing, true = sim running
+  let autoBrakeAt = -1;         // sim time at which to auto-brake (autoBrake configs)
+  let nextExplainAt = 0;
+
+  // --- tiny DOM helper ---------------------------------------------------------
+  function el(tag, cls, parent, html) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html !== undefined) n.innerHTML = html;
+    (parent || document.body).appendChild(n);
+    return n;
+  }
+
+  // ============================== UI ==============================
+  const ui = el('div', '', document.body || document.body);
+  ui.id = 'ui';
+
+  // ---- landing ---------------------------------------------------------------
+  const landing = el('div', 'landing', ui);
+  el('div', 'chip', landing, '01&ensp;<i>//</i>&ensp;TRAFFIC LOOP');
+  el('h1', '', landing, 'SHOW<em>ME</em>');
+  el('p', 'tag', landing, 'Ask a question. Watch it happen.<br>Share it as one file.');
+  const form = el('form', 'askrow', landing);
+  const qInput = el('input', 'q', form);
+  qInput.type = 'text';
+  qInput.placeholder = 'Why does traffic jam when nobody crashed?';
+  qInput.autocomplete = 'off';
+  qInput.spellcheck = false;
+  qInput.setAttribute('aria-label', 'Your question');
+  const askBtn = el('button', 'big yellow', form, 'SHOW ME&ensp;›');
+  askBtn.type = 'submit';
+  const suggest = el('div', 'suggest hidden', landing);
+  const examples = el('div', 'examples', landing);
+  el('span', 'dim exlabel', examples, 'Try:');
+  for (const ex of ['Why does traffic jam when nobody crashed?', 'Show me 30 cars', 'What happens when one car brakes?']) {
+    const c = el('button', 'ex', examples, ex);
+    c.type = 'button';
+    c.onclick = () => { qInput.value = ex; submit(ex, false); };
+  }
+  const foot = el('div', 'foot dim', landing, 'Local simulation · works offline · download your setup as one HTML file');
+
+  // ---- stage -----------------------------------------------------------------
+  const stageEl = el('div', 'stage hidden', ui);
+
+  const topbar = el('div', 'hud panel topbar', stageEl);
+  el('div', 'chip', topbar, '01&ensp;<i>//</i>&ensp;TRAFFIC LOOP');
+  const ask2 = el('form', 'askrow compact', topbar);
+  const qInput2 = el('input', 'q', ask2);
+  qInput2.type = 'text';
+  qInput2.autocomplete = 'off';
+  qInput2.spellcheck = false;
+  qInput2.setAttribute('aria-label', 'Ask another traffic question');
+  qInput2.placeholder = 'Try "show me 12 cars"';
+  const askBtn2 = el('button', 'hbtn gold', ask2, 'SHOW ME');
+  askBtn2.type = 'submit';
+  const suggest2 = el('div', 'suggest hidden', stageEl);
+  const fpsEl = el('span', 'dim fps', topbar, '-- fps');
+  const fsB = el('button', 'hbtn', topbar, '⛶');
+  fsB.title = 'fullscreen';
+  fsB.onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else { const p = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); }
+  };
+  document.addEventListener('fullscreenchange', () => { fsB.textContent = document.fullscreenElement ? '🗗' : '⛶'; });
+
+  const bottom = el('div', 'bottom', stageEl);
+  const say = el('div', 'hud panel say', bottom, '');
+  const controls = el('div', 'hud panel controls', bottom);
+  const minusB = el('button', 'ctl', controls, '−');
+  minusB.title = 'fewer cars';
+  const countL = el('span', 'count', controls, '30 cars');
+  const plusB = el('button', 'ctl', controls, '+');
+  plusB.title = 'more cars';
+  const brakeB = el('button', 'ctl brake', controls, 'BRAKE ONE CAR');
+  const resetB = el('button', 'ctl', controls, 'RESET');
+  const dlB = el('button', 'ctl yellow', controls, '⬇ DOWNLOAD HTML');
+
+  // ============================== logic ==============================
+  function showSuggestion(text) {
+    const target = stage ? suggest2 : suggest;
+    target.textContent = text;
+    target.classList.remove('hidden');
+    clearTimeout(showSuggestion._t);
+    showSuggestion._t = setTimeout(() => target.classList.add('hidden'), 6000);
+  }
+
+  function enterStage() {
+    if (stage) return;
+    stage = true;
+    landing.classList.add('hidden');
+    stageEl.classList.remove('hidden');
+  }
+
+  function applyConfig(cfg, opts) {
+    config = cfg;
+    const sameCars = sim && sim.n === cfg.cars;
+    if (!sim) sim = Sim.createSim({ cars: cfg.cars, seed: 1 });
+    else if (!sameCars) Sim.setCars(sim, cfg.cars);
+    else if (opts && opts.reset) Sim.setCars(sim, cfg.cars);
+    // arm the auto-brake demo if the question was about braking
+    autoBrakeAt = cfg.autoBrake ? 2.0 : -1;
+    if (opts && opts.keepTime && cfg.autoBrake) autoBrakeAt = sim.t + 2.0;
+    enterStage();
+    qInput2.value = cfg.question;
+    countL.textContent = sim.n + ' cars';
+    updateExplain(true);
+  }
+
+  function submit(text, keepTime) {
+    const r = Parse.interpret(text);
+    if (!r.ok) { showSuggestion(r.suggestion); return false; }
+    applyConfig(r.config, { keepTime: !!keepTime });
+    return true;
+  }
+
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); submit(qInput.value, false); });
+  ask2.addEventListener('submit', (ev) => { ev.preventDefault(); submit(qInput2.value, true); });
+
+  function setCars(n) {
+    if (!sim) return;
+    Sim.setCars(sim, n);
+    config.cars = sim.n;
+    countL.textContent = sim.n + ' cars';
+    autoBrakeAt = config.autoBrake ? 2.0 : -1;
+    updateExplain(true);
+  }
+  minusB.onclick = () => setCars(sim.n - 1);
+  plusB.onclick = () => setCars(sim.n + 1);
+  brakeB.onclick = () => { if (sim) { Sim.brake(sim); autoBrakeAt = -1; updateExplain(true); } };
+  resetB.onclick = () => { if (sim) { Sim.setCars(sim, sim.n); autoBrakeAt = config.autoBrake ? 2.0 : -1; updateExplain(true); } };
+
+  function updateExplain(force) {
+    if (!sim) return;
+    const now = performance.now();
+    if (!force && now < nextExplainAt) return;
+    nextExplainAt = now + 450;
+    say.textContent = Sim.explain(sim);
+  }
+
+  // --- standalone export ---------------------------------------------------------
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function buildExportHtml() {
+    const cfg = { v: 1, question: config.question, cars: sim.n, autoBrake: !!config.autoBrake };
+    const cfgJson = JSON.stringify(cfg).replace(/</g, '\\u003c');
+    const css = document.getElementById('sm-style').textContent;
+    const core = document.getElementById('showme-core').textContent;
+    const S = '<' + '/script>';
+    const title = 'Show Me — ' + (config.question || 'traffic loop').slice(0, 90);
+    return [
+      '<!doctype html>',
+      '<html lang="en">',
+      '<head>',
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">',
+      '<title>' + esc(title) + '</title>',
+      '<style id="sm-style">' + css + '</style>',
+      '</head>',
+      '<body>',
+      '<canvas id="gl"></canvas>',
+      '<script id="app-config" type="application/json">' + cfgJson + S,
+      '<script id="showme-core" type="text/plain">' + core + S,
+      '<script>new Function(document.getElementById("showme-core").textContent)();' + S,
+      '</body>',
+      '</html>',
+      '',
+    ].join('\n');
+  }
+
+  dlB.onclick = () => {
+    if (!sim) return;
+    const html = buildExportHtml();
+    const blob = new Blob([html], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'show-me-traffic-' + sim.n + '-cars' + (config.autoBrake ? '-brake' : '') + '.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  // --- main loop ---------------------------------------------------------------------
+  let last = 0, acc = 0, fps = 0, fpsAcc = 0, fpsN = 0;
+  function loop(t) {
+    requestAnimationFrame(loop);
+    const dt = Math.min((t - last) / 1000, 0.1);
+    last = t;
+    fpsAcc += dt; fpsN++;
+    if (fpsAcc >= 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+
+    if (sim) {
+      acc += dt;
+      let guard = 6;
+      while (acc >= Sim.DT && guard-- > 0) { acc -= Sim.DT; Sim.step(sim); }
+      if (autoBrakeAt >= 0 && sim.t >= autoBrakeAt && !sim.everBraked && sim.brakeTimer <= 0) {
+        Sim.brake(sim);
+        autoBrakeAt = -1;
+      }
+      view.draw(sim, t / 1000);
+      updateExplain(false);
+      fpsEl.textContent = fps + ' fps';
+    } else {
+      // landing backdrop: an idle loop so the canvas is never dead
+      if (!backdrop) backdrop = Sim.createSim({ cars: 22, seed: 4 });
+      acc += dt;
+      let guard = 6;
+      while (acc >= Sim.DT && guard-- > 0) { acc -= Sim.DT; Sim.step(backdrop); }
+      view.draw(backdrop, t / 1000);
+    }
+  }
+  let backdrop = null;
+
+  // --- boot ------------------------------------------------------------------------------
+  if (embedded) {
+    // exported file: start straight in the sim with its own settings
+    sim = Sim.createSim({ cars: embedded.cars, seed: 1 });
+    config = { question: embedded.question || 'Traffic loop', cars: embedded.cars, autoBrake: !!embedded.autoBrake };
+    autoBrakeAt = config.autoBrake ? 2.0 : -1;
+    enterStage();
+    qInput2.value = config.question;
+    countL.textContent = sim.n + ' cars';
+    updateExplain(true);
+  } else {
+    landing.classList.remove('hidden');
+  }
+
+  // test hook
+  window.SHOWME_EXPORT_HTML = buildExportHtml;
+  window.SHOWME_DEBUG = () => ({
+    stage, embedded: !!embedded, question: config ? config.question : null,
+    cars: sim ? sim.n : 0, t: sim ? sim.t : 0, meanV: sim ? sim.stats.meanV : 0,
+    slow: sim ? sim.stats.slow : 0, waveFormed: sim ? sim.waveFormed : false,
+    everBraked: sim ? sim.everBraked : false, brakeTimer: sim ? sim.brakeTimer : 0,
+    autoBrakeAt, explain: say.textContent,
+  });
+
+  requestAnimationFrame((t) => { last = t; loop(t); });
+})();
+</script>
+<script>new Function(document.getElementById("showme-core").textContent)();</script>
+</body>
+</html>
