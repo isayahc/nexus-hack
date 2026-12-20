@@ -260,6 +260,12 @@ window.SCRAP = window.SCRAP || {};
         prompt, fps,
         doneCount: state.done.length,
       });
+      ui.drawMinimap({
+        player: state.player,
+        activeStation,
+        doneStations: doneStations(),
+        time: state.time,
+      });
     }
   }
 

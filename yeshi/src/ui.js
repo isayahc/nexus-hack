@@ -105,12 +105,104 @@ SCRAP.UI = (() => {
     const btn = (label, title, fn) => { const b = el('button', 'hbtn', tr, label); b.title = title; b.onclick = fn; return b; };
     const audioB = btn('🔊', 'sound on/off', () => { audioB.textContent = api.mute() ? '🔇' : '🔊'; });
     btn('📖 PHRASEBOOK', 'learned phrases', () => api.phrasebook());
-    btn('⛶', 'fullscreen', () => api.fullscreen());
+    const fsB = btn('⛶', 'fullscreen', () => api.fullscreen());
+    fsB.classList.add('hide-mobile');
     btn('?', 'help', () => api.help());
 
     const promptB = el('button', 'prompt hidden', hud, '');
     promptB.onclick = () => api.promptAction();
     const hint = el('div', 'hint dim', hud, 'WASD / arrows or tap the street to walk · walk up to a lit stall');
+
+    // ---- mini map (bottom-left) ----
+    const mapWrap = el('div', 'hud panel minimap', hud);
+    const mapCv = el('canvas', 'mapcv', mapWrap);
+    function drawMinimap(info) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = 112, H = 236;
+      if (mapCv.width !== W * dpr) {
+        mapCv.width = W * dpr; mapCv.height = H * dpr;
+        mapCv.style.width = W + 'px'; mapCv.style.height = H + 'px';
+      }
+      const c = mapCv.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, W, H);
+      const padY = 10;
+      const X = (x) => W / 2 + (x / 9.5) * (W / 2 - 12);
+      const Y = (z) => padY + ((z + 27) / 51) * (H - padY * 2);   // top = far gate, bottom = entrance
+      // street strip + curbs
+      c.fillStyle = '#1a2238';
+      c.fillRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
+      c.strokeStyle = '#2c3550'; c.lineWidth = 1;
+      c.strokeRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
+      c.strokeStyle = 'rgba(120,140,180,0.35)'; c.lineWidth = 1.5;
+      for (const sx of [-6.4, 6.4]) { c.beginPath(); c.moveTo(X(sx), Y(-25)); c.lineTo(X(sx), Y(22)); c.stroke(); }
+      // lantern strings
+      for (const z of [14, 4, -6, -16]) {
+        c.strokeStyle = 'rgba(255,210,122,0.16)';
+        c.beginPath(); c.moveTo(X(-6.2), Y(z)); c.lineTo(X(6.2), Y(z)); c.stroke();
+        c.fillStyle = 'rgba(255,180,90,0.55)';
+        c.beginPath(); c.arc(X(0), Y(z), 1.6, 0, Math.PI * 2); c.fill();
+      }
+      // far gate (top)
+      c.fillStyle = '#8a2f24';
+      c.fillRect(X(-4.6) - 3, Y(-24.5) - 4, 6, 8);
+      c.fillRect(X(4.6) - 3, Y(-24.5) - 4, 6, 8);
+      c.fillRect(X(-4.6) - 3, Y(-24.5) - 6, X(4.6) - X(-4.6) + 6, 3);
+      // stations
+      for (const st of SCRAP.Data.STATIONS) {
+        const px = X(st.x), py = Y(st.z);
+        const done = info.doneStations.has(st.id);
+        const active = info.activeStation && info.activeStation.id === st.id;
+        if (st.type === 'stall') {
+          c.fillStyle = done ? 'rgba(91,214,138,0.18)' : 'rgba(255,210,122,0.14)';
+          c.strokeStyle = done ? '#5bd68a' : '#ffd27a';
+          c.lineWidth = 1.4;
+          c.beginPath();
+          const s = 9, r = 3;
+          c.moveTo(px - s + r, py - s);
+          c.arcTo(px + s, py - s, px + s, py + s, r);
+          c.arcTo(px + s, py + s, px - s, py + s, r);
+          c.arcTo(px - s, py + s, px - s, py - s, r);
+          c.arcTo(px - s, py - s, px + s, py - s, r);
+          c.closePath();
+          c.fill(); c.stroke();
+          c.fillStyle = done ? '#8df0b4' : '#ffd27a';
+          c.font = 'bold 12px "Microsoft YaHei","PingFang SC","Noto Sans SC",serif';
+          c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillText(st.sign, px, py + 0.5);
+        } else {
+          c.fillStyle = done ? 'rgba(91,214,138,0.2)' : 'rgba(138,47,36,0.55)';
+          c.strokeStyle = done ? '#5bd68a' : '#ffb347';
+          c.lineWidth = 1.4;
+          c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill(); c.stroke();
+          c.fillStyle = done ? '#8df0b4' : '#ffe2a6';
+          c.font = 'bold 11px "Microsoft YaHei","PingFang SC",serif';
+          c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillText(st.sign, px, py + 0.5);
+        }
+        if (active) {
+          const pulse = 1.5 + Math.sin((info.time || 0) * 4) * 1.5;
+          c.strokeStyle = 'rgba(255,210,122,0.95)';
+          c.lineWidth = 1.8;
+          c.beginPath(); c.arc(px, py, 12 + pulse, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = '#ffd27a';
+          c.beginPath(); c.arc(px, py - 17, 2.6, 0, Math.PI * 2); c.fill();
+        }
+      }
+      // player arrow
+      const px = X(info.player.x), py = Y(info.player.z);
+      c.fillStyle = 'rgba(245,200,75,0.25)';
+      c.beginPath(); c.arc(px, py, 9, 0, Math.PI * 2); c.fill();
+      c.save();
+      c.translate(px, py);
+      c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
+      c.fillStyle = '#f5c84b';
+      c.strokeStyle = '#1a1408'; c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(0, -7.5); c.lineTo(5.2, 5.5); c.lineTo(0, 2.8); c.lineTo(-5.2, 5.5);
+      c.closePath(); c.fill(); c.stroke();
+      c.restore();
+    }
 
     // ================= PHRASE CARD =================
     const cardWrap = el('div', 'modal hidden', root);
@@ -562,7 +654,7 @@ SCRAP.UI = (() => {
       showTitle: () => title.classList.remove('hidden'),
       showHud: () => hud.classList.remove('hidden'),
       hideHud: () => hud.classList.add('hidden'),
-      updateHud, toast,
+      updateHud, toast, drawMinimap,
       openCard, closeCard, cardOpen, cardView,
       startQuiz,
       showPhrasebook, showResults,

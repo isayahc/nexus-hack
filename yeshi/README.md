@@ -22,7 +22,9 @@ Double-click `dist/yeshi.html`. Works offline.
    street (stalls: 茶 tea · 面 noodles · 果 fruit · 灯 lanterns · gate keeper 客).
 2. A gold marker floats over the next stall. Walk there (WASD / arrows, or tap
    the street; tap a stall to walk-and-open) and open the order (**E** or the
-   button).
+   button). The **mini map** (bottom-left, top-right on phones) shows the
+   street: stall signs, the gate, the player arrow, a pulsing ring on the
+   active order and green markers on served stalls.
 3. **Phrase card** — big hanzi with tone-marked pinyin in ruby above each
    character (nǐ 你 hǎo 好), pinyin syllable chips coloured by tone, a drawn
    pitch-contour curve for the selected syllable, the English meaning and a
