@@ -14,7 +14,17 @@ SCRAP.UI = (() => {
     return n;
   }
 
+  // Pitch level (0..1) at progress u (0..1) along a tone contour.
+  function pitchAt(points, u) {
+    const n = points.length;
+    const x = Math.max(0, Math.min(1, u)) * (n - 1);
+    const i0 = Math.floor(x), i1 = Math.min(n - 1, i0 + 1), f = x - i0;
+    return points[i0] + (points[i1] - points[i0]) * f;
+  }
+
   // Draw a tone contour into a canvas element.
+  // opts.progress (0..1) draws a live playhead: dim full curve, bright partial
+  // curve up to progress, and a dot riding the pitch at that point.
   function drawContour(canvas, tone, opts) {
     if (!canvas) return;
     const T = D.TONES[tone];
@@ -26,28 +36,44 @@ SCRAP.UI = (() => {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, W, H);
     const pad = 8;
-    const px = (i) => pad + (i / (T.points.length - 1)) * (W - pad * 2);
-    const py = (v) => H - pad - v * (H - pad * 2);
+    const X = (u) => pad + u * (W - pad * 2);
+    const Y = (v) => H - pad - v * (H - pad * 2);
     // guide lines
     c.strokeStyle = 'rgba(160,180,210,0.18)'; c.lineWidth = 1;
     for (const g of [0.25, 0.5, 0.75]) {
-      c.beginPath(); c.moveTo(pad, H - pad - g * (H - pad * 2)); c.lineTo(W - pad, H - pad - g * (H - pad * 2)); c.stroke();
+      c.beginPath(); c.moveTo(pad, Y(g)); c.lineTo(W - pad, Y(g)); c.stroke();
     }
-    // curve (smoothed)
-    c.strokeStyle = TONE_CSS[tone];
-    c.lineWidth = (opts && opts.thick) || 3;
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(px(0), py(T.points[0]));
-    for (let i = 1; i < T.points.length; i++) {
-      const x0 = px(i - 1), y0 = py(T.points[i - 1]), x1 = px(i), y1 = py(T.points[i]);
-      const mx = (x0 + x1) / 2;
-      c.bezierCurveTo(mx, y0, mx, y1, x1, y1);
+    const lw = (opts && opts.thick) || 3;
+    const curve = (u0, u1, alpha) => {
+      c.globalAlpha = alpha;
+      c.strokeStyle = TONE_CSS[tone];
+      c.lineWidth = lw;
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath();
+      const N = 32;
+      for (let i = 0; i <= N; i++) {
+        const u = u0 + (u1 - u0) * (i / N);
+        const x = X(u), y = Y(pitchAt(T.points, u));
+        if (i) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+      c.stroke();
+      c.globalAlpha = 1;
+    };
+    const prog = opts && opts.progress !== undefined && opts.progress !== null
+      ? Math.max(0, Math.min(1, opts.progress)) : null;
+    if (prog === null) {
+      curve(0, 1, 1);
+      c.fillStyle = TONE_CSS[tone];
+      c.beginPath(); c.arc(X(1), Y(T.points[T.points.length - 1]), 3.4, 0, Math.PI * 2); c.fill();
+    } else {
+      curve(0, 1, 0.26);
+      if (prog > 0) curve(0, prog, 1);
+      const dx = X(prog), dy = Y(pitchAt(T.points, prog));
+      c.fillStyle = TONE_CSS[tone];
+      c.beginPath(); c.arc(dx, dy, lw * 1.5, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(dx, dy, lw * 1.5 + 2.6, 0, Math.PI * 2); c.stroke();
     }
-    c.stroke();
-    // end dot
-    c.fillStyle = TONE_CSS[tone];
-    c.beginPath(); c.arc(px(T.points.length - 1), py(T.points[T.points.length - 1]), 3.4, 0, Math.PI * 2); c.fill();
   }
 
   function create(root, api) {
@@ -104,6 +130,139 @@ SCRAP.UI = (() => {
          </button>`).join('');
     }
 
+    // ---- live tone strip: all syllables' contours + a synced playhead ----
+    let liveAnim = null, miniAnim = null;
+
+    function stopLive() { if (liveAnim) { cancelAnimationFrame(liveAnim); liveAnim = null; } }
+    function stopMini() { if (miniAnim) { cancelAnimationFrame(miniAnim); miniAnim = null; } }
+
+    function drawStrip(canvas, phrase, schedule, elapsed) {
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = canvas.clientWidth || 440, H = canvas.clientHeight || 104;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const c = canvas.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, W, H);
+      const n = phrase.syllables.length;
+      const padX = 10, gap = 14;
+      const segW = (W - padX * 2 - gap * (n - 1)) / n;
+      const top = 8, bottom = 24;
+      const Y = (v) => H - bottom - v * (H - bottom - top);
+      // pitch guide lines
+      c.strokeStyle = 'rgba(160,180,210,0.14)'; c.lineWidth = 1;
+      for (const g of [0.25, 0.5, 0.75]) {
+        c.beginPath(); c.moveTo(padX, Y(g)); c.lineTo(W - padX, Y(g)); c.stroke();
+      }
+      for (let i = 0; i < n; i++) {
+        const s = phrase.syllables[i];
+        const T = D.TONES[s.tone];
+        const col = TONE_CSS[s.tone];
+        const x0 = padX + i * (segW + gap);
+        const X = (u) => x0 + u * segW;
+        const curve = (u0, u1, alpha, lw) => {
+          c.globalAlpha = alpha;
+          c.strokeStyle = col;
+          c.lineWidth = lw;
+          c.lineCap = 'round'; c.lineJoin = 'round';
+          c.beginPath();
+          const N = 28;
+          for (let k = 0; k <= N; k++) {
+            const u = u0 + (u1 - u0) * (k / N);
+            const x = X(u), y = Y(pitchAt(T.points, u));
+            if (k) c.lineTo(x, y); else c.moveTo(x, y);
+          }
+          c.stroke();
+          c.globalAlpha = 1;
+        };
+        const ev = schedule.find((e) => e.i === i);
+        let state = 'idle', p = 0;
+        if (ev) {
+          if (elapsed >= ev.t0 + ev.dur) state = 'done';
+          else if (elapsed >= ev.t0) { state = 'play'; p = (elapsed - ev.t0) / ev.dur; }
+          else state = 'wait';
+        }
+        if (state === 'play') {
+          curve(0, 1, 0.25, 3);
+          curve(0, p, 1, 3.6);
+          const dx = X(p), dy = Y(pitchAt(T.points, p));
+          c.fillStyle = col;
+          c.beginPath(); c.arc(dx, dy, 5.4, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = 'rgba(255,255,255,0.92)'; c.lineWidth = 1.6;
+          c.beginPath(); c.arc(dx, dy, 8.4, 0, Math.PI * 2); c.stroke();
+          // vertical playhead line
+          c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1;
+          c.beginPath(); c.moveTo(dx, top); c.lineTo(dx, H - bottom); c.stroke();
+        } else if (state === 'done') {
+          curve(0, 1, 1, 3.6);
+        } else if (state === 'wait') {
+          curve(0, 1, 0.32, 3);
+        } else {
+          curve(0, 1, 0.8, 3);
+        }
+        // label under the curve: pinyin + tone mark
+        c.fillStyle = col;
+        c.font = '700 13px system-ui, sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+        c.fillText(s.py + ' ' + TONE_MARK[s.tone], x0 + segW / 2, H - 6);
+      }
+    }
+
+    function buildSchedule(phrase, play, timings) {
+      if (play.kind === 'one') {
+        const s = phrase.syllables[play.i];
+        return [{ i: play.i, t0: 0, dur: (D.TONES[s.tone].dur || 0.45) * 1000 }];
+      }
+      if (timings) return timings.map((t) => ({ i: t.i, t0: t.t0 * 1000, dur: t.dur * 1000 }));
+      return A.phraseTimings(phrase.syllables);            // device-voice approximation
+    }
+
+    function startLive(canvas, phrase, schedule) {
+      stopLive();
+      const wall0 = performance.now();
+      const end = Math.max(0, ...schedule.map((e) => e.t0 + e.dur)) + 260;
+      const tick = () => {
+        if (!canvas.isConnected || cardEl.querySelector('.strip') !== canvas) { liveAnim = null; return; }
+        const el = performance.now() - wall0;
+        drawStrip(canvas, phrase, schedule, el);
+        const cur = schedule.find((e) => el >= e.t0 && el < e.t0 + e.dur);
+        cardEl.querySelectorAll('.syl').forEach((ch, i) => ch.classList.toggle('playing', !!cur && cur.i === i));
+        if (el < end) liveAnim = requestAnimationFrame(tick);
+        else { liveAnim = null; drawStrip(canvas, phrase, schedule, 1e9); }
+      };
+      liveAnim = requestAnimationFrame(tick);
+    }
+
+    // Animate a single mini contour (quiz tone buttons) with a riding dot.
+    function animateMini(canvas, tone) {
+      stopMini();
+      const dur = ((D.TONES[tone] || {}).dur || 0.45) * 1000;
+      const t0 = performance.now();
+      const tick = () => {
+        if (!canvas.isConnected) { miniAnim = null; return; }
+        const el = performance.now() - t0;
+        const p = Math.min(1, el / dur);
+        drawContour(canvas, tone, { thick: 2.4, progress: p });
+        if (p < 1) miniAnim = requestAnimationFrame(tick);
+        else { miniAnim = null; drawContour(canvas, tone, { thick: 2.4 }); }
+      };
+      miniAnim = requestAnimationFrame(tick);
+    }
+
+    // Attach the strip for the current card view: animate if a playback was
+    // requested (card.pendingPlay), otherwise draw it idle.
+    function mountStrip() {
+      const canvas = cardEl.querySelector('.strip');
+      if (!canvas || !card) return;
+      let sched = [];
+      if (card.pendingPlay) {
+        sched = buildSchedule(card.phrase, card.pendingPlay, card.timings || null);
+        card.pendingPlay = null;
+      }
+      if (sched.length) startLive(canvas, card.phrase, sched);
+      else { stopLive(); drawStrip(canvas, card.phrase, [], 0); }
+    }
+
     function renderLearn() {
       const p = card.phrase;
       const idx = card.selIdx || 0;
@@ -115,10 +274,8 @@ SCRAP.UI = (() => {
         <div class="chip">${card.label}</div>
         <div class="hanzi ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, idx)}</div>
-        <div class="curvebox">
-          <canvas class="curve" width="160" height="56"></canvas>
-          <div class="curvemeta"><b style="color:${TONE_CSS[s.tone]}">${s.py}</b> · ${T.name} tone · ${T.desc}</div>
-        </div>
+        <div class="stripbox"><canvas class="strip"></canvas></div>
+        <div class="curvemeta"><b style="color:${TONE_CSS[s.tone]}">${s.py}</b> · ${T.name} tone · ${T.desc}</div>
         <div class="en">${p.en}</div>
         <p class="note">${p.note}</p>
         <div class="cardrow">
@@ -130,8 +287,8 @@ SCRAP.UI = (() => {
           <button class="big yellow" id="card-practice">${card.review ? 'PRACTICE AGAIN ›' : 'PRACTICE THIS ORDER ›'}</button>
           <button class="hbtn" id="card-skip">later</button>
         </div>
-        <p class="fine">Tone audio is synthesized on this device (offline). ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}</p>`;
-      drawContour(cardEl.querySelector('.curve'), s.tone, { thick: 3.5 });
+        <p class="fine">Tone audio is synthesized on this device (offline) — the dot rides each pitch contour as it plays. ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}</p>`;
+      mountStrip();
       cardEl.querySelector('#card-x').onclick = () => closeCard();
       cardEl.querySelector('#card-skip').onclick = () => closeCard();
       cardEl.querySelectorAll('.syl').forEach((b) => {
@@ -139,11 +296,15 @@ SCRAP.UI = (() => {
           const i = +b.dataset.i;
           card.selIdx = i;
           A.playTone(p.syllables[i].tone);
+          card.pendingPlay = { kind: 'one', i };
           renderLearn();
         };
       });
       cardEl.querySelector('#card-voice').onclick = () => {
-        if (!A.speak(p.hanzi)) A.playPhrase(p.syllables);
+        card.pendingPlay = { kind: 'all' };
+        if (A.speak(p.hanzi)) card.timings = null;         // device voice: approximate sweep
+        else card.timings = A.playPhrase(p.syllables);     // synthesized tones: exact timings
+        renderLearn();
       };
       const micB = cardEl.querySelector('#card-mic');
       if (micB) micB.onclick = () => startMic();
@@ -201,6 +362,13 @@ SCRAP.UI = (() => {
           </div>
           <div class="fb">${fb ? (fb.ok ? '<span class="good">✓ right — ' + D.TONES[s.tone].desc + '</span>' : '<span class="bad">not quite — ' + s.py + ' is the ' + D.TONES[s.tone].name + ' tone (' + D.TONES[s.tone].desc + ')</span>') : '<span class="dim">tap a tone to hear its contour, then pick one</span>'}</div>`;
         cardEl.querySelectorAll('.mini').forEach((cv) => drawContour(cv, +cv.parentElement.dataset.t, { thick: 2.4 }));
+        // animate the contour of the tone that was just played
+        if (card.miniPlay) {
+          const mt = card.miniPlay.tone;
+          card.miniPlay = null;
+          const cv = cardEl.querySelector('.tonebtn[data-t="' + mt + '"] .mini');
+          if (cv) animateMini(cv, mt);
+        }
         cardEl.querySelector('#card-x').onclick = () => closeCard();
         cardEl.querySelectorAll('.tonebtn').forEach((b) => {
           b.onclick = () => {
@@ -208,6 +376,7 @@ SCRAP.UI = (() => {
             if (card.feedback) return;                     // locked during feedback
             const ok = pick === s.tone;
             card.feedback = { pick, ok };
+            card.miniPlay = { tone: s.tone };
             if (ok) { card.localRight++; api.toneResult(true); A.playTone(s.tone); A.correct(); }
             else { card.localWrong++; api.toneResult(false); A.playTone(s.tone); A.wrong(); }
             renderQuiz();
@@ -257,13 +426,20 @@ SCRAP.UI = (() => {
         <div class="done-mark">✓</div>
         <div class="hanzi small ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, -1)}</div>
+        <div class="stripbox"><canvas class="strip"></canvas></div>
         <div class="en">${p.en}</div>
         <p class="note">${card.localRight} right · ${card.localWrong} to review</p>
         <div class="cardrow">
           <button class="big yellow" id="card-back">BACK TO THE MARKET ›</button>
         </div>`;
+      mountStrip();
       cardEl.querySelectorAll('.syl').forEach((b) => {
-        b.onclick = () => A.playTone(p.syllables[+b.dataset.i].tone);
+        b.onclick = () => {
+          const i = +b.dataset.i;
+          A.playTone(p.syllables[i].tone);
+          card.pendingPlay = { kind: 'one', i };
+          renderDone();
+        };
       });
       cardEl.querySelector('#card-back').onclick = () => {
         const c = card;
@@ -279,6 +455,7 @@ SCRAP.UI = (() => {
     }
     function closeCard() {
       if (card && card._stopMic) { try { card._stopMic(); } catch (e) {} }
+      stopLive(); stopMini();
       card = null;
       cardWrap.classList.add('hidden');
     }

@@ -28,14 +28,18 @@ Double-click `dist/yeshi.html`. Works offline.
    pitch-contour curve for the selected syllable, the English meaning and a
    short note (e.g. why 一 is *yì* in 一杯茶). The 3D stall signs also carry
    their pinyin (茶 chá, 面 miàn, 果 guǒ, 灯 dēng, 夜市 yèshì).
-   - Tap a syllable → hear its tone contour (Web Audio, synthesized offline).
+   - Tap a syllable → hear its tone contour **and watch it live**: the tone
+     strip draws all syllables' pitch curves and a playhead dot rides the
+     contour in real time as the sound plays (the chip lights up too).
    - **🔊 Hear word** → your device's Mandarin voice if one is installed,
-     otherwise it plays the phrase's tone contours.
+     otherwise it plays the phrase's tone contours; either way the live
+     playhead sweeps through the syllables in sequence.
    - **🎤 Say it** (only if the browser supports speech recognition) — hears
      you and checks the words; labelled as a browser service that may be online.
 4. **PRACTICE THIS ORDER** — for every syllable: *which tone is it?* (5 tone
-   buttons, each drawing and playing its contour), then pick the meaning.
-   Wrong answers show and play the correct tone.
+   buttons, each drawing and playing its contour — the contour animates with
+   the playhead as it plays), then pick the meaning. Wrong answers show and
+   play the correct tone.
 5. Serving an order lights a green lamp on the stall, adds the phrase to the
    **📖 PHRASEBOOK**, saves progress in `localStorage`, and moves the marker to
    the next stall. Six orders → **EVENING COMPLETE** with tone accuracy and
@@ -57,9 +61,11 @@ Double-click `dist/yeshi.html`. Works offline.
 `src/data.js` stores each tone as Chao pitch-contour points (1st ˉ 55 flat,
 2nd ˊ 35 rising, 3rd ˇ 214 dipping, 4th ˋ 51 falling, neutral light).
 `src/audio.js` synthesizes each contour with two oscillators through a
-low-pass filter, with `setValueCurveAtTime` following those points. The same
-points are drawn as the curves on the phrase card and the quiz buttons.
-Nothing is downloaded and no voice files are embedded.
+low-pass filter, with `setValueCurveAtTime` following those points, and
+returns the timing of each syllable so `src/ui.js` can sync the live playhead
+dot to the sound. The same points are drawn as the curves on the phrase card
+strip and the quiz buttons. Nothing is downloaded and no voice files are
+embedded.
 
 Optional browser features are used only when present and are labelled in the
 UI: `speechSynthesis` for the word voice, `SpeechRecognition` for 🎤 Say it

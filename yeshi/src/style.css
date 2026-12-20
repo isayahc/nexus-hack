@@ -68,8 +68,11 @@ canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; tou
 .syls.small .py { font-size:15px; }
 .curvebox { display:flex; flex-direction:column; align-items:center; gap:4px; margin:8px 0 4px; }
 .curve { width:160px; height:56px; }
-.curvemeta { font-size:13px; color:var(--dim); }
+.stripbox { display:flex; justify-content:center; margin:10px 0 0; }
+.strip { width:100%; max-width:470px; height:104px; display:block; }
+.curvemeta { text-align:center; font-size:13px; color:var(--dim); margin:0 0 4px; }
 .curvemeta b { font-size:15px; }
+.syl.playing { background:#243056; box-shadow:0 0 0 2px var(--tc); }
 .en { text-align:center; font-size:19px; font-weight:600; margin-top:4px; }
 .note { color:var(--dim); font-size:13px; text-align:center; margin:8px 0 14px; }
 .cardrow { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:10px; }

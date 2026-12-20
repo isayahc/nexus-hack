@@ -26,12 +26,15 @@
 
   // Schedule one tone contour: two oscillators through a low-pass, pitch curve
   // following the Chao contour points. `when` = AudioContext time offset.
+  // Returns its timing { t0, dur } (seconds) so visuals can sync to it.
   function playTone(tone, when) {
-    const c = ensure();
-    if (!c || muted) return;
     const T = D.TONES[tone];
-    if (!T) return;
-    const t0 = c.currentTime + (when || 0);
+    if (!T) return null;
+    const t0rel = when || 0;
+    const timing = { t0: t0rel, dur: T.dur };
+    const c = ensure();
+    if (!c || muted) return timing;
+    const t0 = c.currentTime + t0rel;
     const dur = T.dur;
     const curve = new Float32Array(T.points.length);
     for (let i = 0; i < T.points.length; i++) curve[i] = hz(T.points[i]);
@@ -64,15 +67,28 @@
     g.connect(master);
     o1.start(t0); o2.start(t0);
     o1.stop(t0 + dur + 0.03); o2.stop(t0 + dur + 0.03);
+    return timing;
   }
 
   // Play all syllables of a phrase in sequence.
+  // Returns [{ i, t0, dur }] in seconds (relative to now) for visual sync.
   function playPhrase(syllables) {
     let when = 0.02;
-    for (const s of syllables) {
-      playTone(s.tone, when);
+    const out = [];
+    for (let i = 0; i < syllables.length; i++) {
+      const s = syllables[i];
+      const t = playTone(s.tone, when) || { t0: when, dur: 0.45 };
+      out.push({ i, t0: t.t0, dur: t.dur });
       when += (D.TONES[s.tone].dur || 0.45) + 0.08;
     }
+    return out;
+  }
+
+  // Approximate per-syllable timing for device-voice playback (speechSynthesis
+  // gives no word timings), so the live tone view can still sweep along.
+  function phraseTimings(syllables, msPerSyllable) {
+    const step = msPerSyllable || 520;
+    return syllables.map((s, i) => ({ i, t0: i * step, dur: Math.round((D.TONES[s.tone].dur || 0.45) * 1000) }));
   }
 
   // ---- small UI sounds ---------------------------------------------------------
@@ -147,7 +163,7 @@
   function isMuted() { return muted; }
 
   SM.Audio = {
-    playTone, playPhrase, correct, wrong, ui, fanfare,
+    playTone, playPhrase, phraseTimings, correct, wrong, ui, fanfare,
     hasDeviceVoice, speak, recognitionAvailable, listen,
     toggleMute, isMuted, hz,
   };
