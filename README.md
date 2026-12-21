@@ -1,63 +1,205 @@
-# SCRAP*LINE*
+# YÈSHÌ 夜市 — Night Market Mandarin
 
-A compact browser RTS in the Mapped Assembly style: mine scrap, grow your
-army, breach the red core. Ships as **one standalone HTML file** — no
-server, no CDN, no install.
+**Learn Mandarin one order at a time.** Walk a lantern-lit night market, serve
+six orders, then step through the glowing storefront at the end of the street
+into a supermarket where every sign and product is a clickable Chinese word —
+with translation, tone-coloured pinyin, and a **live tone contour you watch
+play in real time** while you hear it.
 
-## Play
+Built for the **Fireworks Ultra-fast Buildathon** (Indie track) with OpenCode
+connected to **Fireworks Nexus** (Nexus Auto).
+
+---
+
+## Try it in 10 seconds
+
+**▶ [Open the game](yeshi/dist/yeshi.html)** — one self-contained HTML file
+(≈810 KB). Download it, double-click it, play. No server, no install, no
+network. Works offline.
+
+- Raw file (save as `yeshi.html`): https://raw.githubusercontent.com/isayahc/nexus-hack/main/yeshi/dist/yeshi.html
+- Source + docs: [`yeshi/`](yeshi/) · [`yeshi/README.md`](yeshi/README.md)
+
+> **One-line description (≤180 chars):**
+> Night-market Mandarin game: walk a lantern-lit street into a supermarket,
+> click signs and products to see translations, hear live tone contours, and
+> practice each word.
+
+---
+
+## What it is
+
+Mandarin learners can't hear or produce tones, and most apps hide tones inside
+audio files. YÈSHÌ makes the **tone itself the visible, playable mechanic** —
+and it does it in a single offline HTML file with **no embedded voice files**.
+
+### The night market (6 orders)
+
+| # | Phrase | Pinyin | Meaning | Where |
+|---|---|---|---|---|
+| 1 | 你好 | nǐ hǎo | Hello | gate keeper |
+| 2 | 一杯茶 | yì bēi chá | A cup of tea | tea stall 茶 |
+| 3 | 一碗面 | yì wǎn miàn | A bowl of noodles | noodle stall 面 |
+| 4 | 多少钱 | duōshao qián | How much is it? | fruit stall 果 |
+| 5 | 谢谢 | xièxie | Thank you | lantern stall 灯 |
+| 6 | 再见 | zàijiàn | Goodbye | gate keeper |
+
+A gold marker floats over the next stall. Walk there (WASD / arrows, or tap
+the street; tap a stall to walk-and-open) and open the order (**E**).
+
+**The phrase card** shows the big hanzi with tone-marked pinyin in ruby above
+each character, clickable syllable chips coloured by tone, and a **live tone
+strip**: tap a syllable and a playhead dot rides its pitch curve in real time
+as the synthesized contour plays. **🔊 Hear word** sweeps the whole phrase
+(chips light up syllable by syllable). **PRACTICE THIS ORDER** runs the tone
+quiz (*which tone is «bēi»?* — each tone button draws and plays its contour)
+then a meaning quiz. Serving an order lights the stall, adds the phrase to the
+phrasebook and saves progress.
+
+### The supermarket (15 words, same world)
+
+There is no mode button: the supermarket is attached to the **south end of the
+street**. Walk past the lanterns to the glowing **超市 chāoshì** storefront and
+step through the **入口 rùkǒu** doorway — one continuous world, one camera, one
+minimap.
+
+Inside: fruit stand, vegetables, drinks fridges, three aisle shelves, freezer
+and checkout. Every sign and product is clickable:
+
+> 超市 chāoshì (Supermarket) · 入口 rùkǒu (Entrance) · 收银台 shōuyíntái
+> (Checkout) · 水果 shuǐguǒ (Fruit) · 苹果 píngguǒ (Apple) · 香蕉 xiāngjiāo
+> (Banana) · 蔬菜 shūcài (Vegetables) · 牛奶 niúnǎi (Milk) · 水 shuǐ (Water) ·
+> 茶 chá (Tea) · 方便面 fāngbiànmiàn (Instant noodles) · 大米 dàmǐ (Rice) ·
+> 鸡蛋 jīdàn (Eggs) · 面包 miànbāo (Bread) · 冰淇淋 bīngqílín (Ice cream)
+
+Click any product or sign → the same word card (translation, note, live tone
+strip, Hear word, Say it, practice). Finished words turn green on the
+minimap, join the phrasebook under **SUPERMARKET WORDS**, and persist.
+
+### How the tone audio works offline
+
+`yeshi/src/data.js` stores each tone as Chao pitch-contour points (1st ˉ flat,
+2nd ˊ rising, 3rd ˇ dipping, 4th ˋ falling, neutral light). `yeshi/src/audio.js`
+synthesizes each contour with two oscillators through a low-pass filter using
+`setValueCurveAtTime`, and returns the timing of each syllable so the UI can
+sync the live playhead dot to the sound. The same points are drawn as the
+curves on the phrase card strip and the quiz buttons. **No voice files are
+embedded; nothing is downloaded.**
+
+Optional browser features are used only when present and are labelled in the
+UI: `speechSynthesis` for the word voice, `SpeechRecognition` for 🎤 Say it
+(may use an online service; needs microphone permission).
+
+---
+
+## How Fireworks Nexus was used
+
+This project was built in **OpenCode connected to Fireworks Nexus**, routed
+through **Nexus Auto** (model `auto`).
+
+**One concrete task completed through Nexus:** implement Chao tone-contour
+synthesis with Web Audio (`setValueCurveAtTime`), sync a live playhead dot to
+the audio timing, and build the phrase-card quiz, the three.js night market +
+supermarket, and the single-file offline build — carried out end-to-end in the
+OpenCode session through Nexus Auto, including the headless verification script
+(`yeshi/tools/verify.mjs`) and automated browser playthroughs.
+
+- Nexus Account ID and the required Analytics → Usage and Savings screenshots
+  are included in the buildathon submission form.
+- Model option: **Open only** (Fireworks open models via Nexus Auto; no
+  Anthropic/OpenAI credentials attached).
+
+---
+
+## Evidence for judges — verify it yourself
+
+Everything below runs with **no dependencies** (Python 3 stdlib; Node 22+ only
+for the check script).
+
+### 1. Headless checks
 
 ```bash
-python build.py        # -> dist/scrapline.html
+node yeshi/tools/verify.mjs
 ```
 
-Double-click `dist/scrapline.html`. Works offline.
+Prints ~30 checks, all passing. What they cover:
 
-## Modes
+- **Phrase data** — hanzi equals its syllables joined; every syllable's tone
+  matches its pinyin diacritic; six phrases.
+- **Tone contours** — 1st tone high and flat; 2nd rises; 3rd dips then rises;
+  4th falls; neutral is short.
+- **Supermarket words** — 15 unique words, hanzi = syllables joined, tones
+  match diacritics, anchors inside the store, store attached south of the
+  street, facade opening narrower than the street corridor, colliders valid.
+- **Stations + missions** — every mission points at a real phrase and station;
+  every phrase is used; gate keeper stands beside the supermarket entrance.
+- **Quiz options** — 3 unique meaning choices including the answer,
+  deterministic for a seed.
+- **Speech matching** — normalizes punctuation, tolerates longer utterances.
 
-| Mode | What it is |
-| --- | --- |
-| **DEPLOY** | You command the cyan core against a red bot commander |
-| **AI vs AI** | Two bots play; spectate, then **TAKE OVER** the cyan side mid-match |
-| **Replay** | Load a recorded match JSON — playback is exact (seed + command stream) |
+### 2. Browser checks (performed during the build)
 
-Replays download from the HUD during any match (`⬇ REPLAY`).
+- **Full six-order playthrough** through the real UI (prompt → card → tone
+  quiz → meaning quiz → served → next marker) including a deliberate wrong
+  tone answer: 15 right / 1 wrong recorded, results card shown.
+- **Live tone strip** — canvas pixel sampling: 0 playhead pixels idle → 96
+  mid-playback → 0 after; during "Hear word" the highlighted chip moves from
+  syllable 0 to syllable 1 in sync with the audio timing.
+- **Supermarket in the same world** — walked south from the street through
+  the 入口 doorway into the store; facade blocks beside the door; clicking the
+  牛奶 sign with a real pointer event opened its card → practice → `WORD FOUND`,
+  persisted in `localStorage` across reload.
+- **Offline** — `yeshi/dist/yeshi.html` opened from `file://` in a fresh
+  Chrome profile renders and runs; no console errors in any flow.
+- **Persistence** — orders, found supermarket words, tone stats resume after
+  reload ("KEEP WALKING · REVIEW ›").
 
-## Architecture
+### 3. Rebuild the single file
 
-One authoritative simulation, rendering derived from it.
+```bash
+python yeshi/build.py     # -> yeshi/dist/yeshi.html
+```
+
+Bundles the modular `yeshi/src/*.js` + `yeshi/src/style.css` with a vendored
+three.js r180 into one HTML file. No npm, no bundler, no Rust.
+
+---
+
+## Repository map
 
 ```
-src/
-├── sim/sim.js      deterministic core: fixed 20 Hz tick, seeded RNG,
-│                   IEEE-754 arithmetic only (no trig) so runs reproduce
-├── sim/ai.js       bot commanders: bounded observations, <= 6 actions/s,
-│                   same command API the human uses
-├── sim/replay.js   seed + command-stream recording; playback = re-simulation
-├── render/renderer.js   three.js scene, RTS camera, picking, FX (read-only)
-├── ui/hud.js       translucent HUD: resources, fps, speed, help, banner
-└── main.js         modes, input, fixed-tick loop with render interpolation
-vendor/three.module.min.js   three.js r180, inlined at build
-build.py                     bundles everything into dist/scrapline.html
+yeshi/                     ← the buildathon project (YÈSHÌ 夜市)
+  dist/yeshi.html          the standalone game (download & open)
+  src/data.js              phrases, syllables/tones, stations, missions,
+                           supermarket words, store layout + colliders
+  src/audio.js             tone-contour synthesis, UI sounds, optional voice/mic
+  src/render.js            three.js night market + supermarket (one world)
+  src/ui.js                title, HUD, phrase card (learn/quiz/done), live tone
+                           strip, phrasebook, results, minimap
+  src/main.js              movement, collisions, missions, persistence, loop
+  src/style.css            styling
+  build.py                 bundles src/ + vendored three.js into one HTML
+  tools/verify.mjs         headless checks (no dependencies)
+  vendor/                  three.js r180 (MIT, license included)
+  README.md                project-level docs (how to play, design, limits)
+
+factory-command/           other buildathon-week experiment (factory sim + AI planner)
+show-me/                   other buildathon-week experiment (traffic question → sim → HTML export)
 ```
 
-- AI and human feed one command queue — spectate/takeover is a swap of who
-  feeds it, nothing else.
-- Recording commands instead of state means replays are tiny and exact.
-- Unit visuals are low-poly boxes generated from team + type; no assets.
+---
 
-## Assumptions & limitations (v1 vertical slice)
+## Assumptions & limitations
 
-- Straight-line movement with pairwise separation; no pathfinding around
-  obstacles (map is an open basin).
-- One build queue per core, two unit types, one map.
-- Bots are a scripted economy/defense/wave commander — not LLM-driven yet.
-  The command API is designed so an LLM commander can be dropped in later
-  (structured observation, bounded actions, async-friendly).
-- Mobile: tap selects/commands, one-finger drag on empty ground does not pan
-  (use the two-finger pan), pinch zooms.
-- WASM: the sim is plain JS for v1. The sim/render boundary is clean, so the
-  hot core can port to Rust→WASM later without touching rendering.
-
-## Requirements to build
-
-Python 3 only (standard library). Node and Rust are not required.
+- **Tone audio is a pitch-contour cue, not a human voice.** It teaches the
+  *shape* of each tone faithfully; real pronunciation comes from the optional
+  device voice or the learner's own practice.
+- One day: six orders on the street, fifteen words in the supermarket. The
+  data is plain objects, so more days/phrases are a data edit.
+- The question/word set is fixed; there is no free-text "ask anything" mode.
+- Movement is straight-line with AABB collision (street corridor, facade,
+  store fixtures); the camera is a fixed-angle follow camera.
+- The optional 🎤 Say it button only appears when the browser exposes
+  SpeechRecognition, and may use an online service — the rest of the game is
+  fully offline.
+- Three.js r180 is vendored and inlined (MIT — see `yeshi/vendor/LICENSE`).
