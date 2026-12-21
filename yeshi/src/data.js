@@ -42,19 +42,17 @@
 
   // Stations along the street (world coordinates, metres). type: npc | stall
   const STATIONS = [
-    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', signPy: 'kè', label: 'Gate keeper' },
+    { id: 'gate', type: 'npc', x: 3.6, z: -21.5, sign: '客', signPy: 'kè', label: 'Gate keeper' },
     { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', signPy: 'chá', label: 'Tea stall' },
     { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', signPy: 'miàn', label: 'Noodle stall' },
     { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', signPy: 'guǒ', label: 'Fruit stall' },
     { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', signPy: 'dēng', label: 'Lantern stall' },
   ];
-  const GATE_SIGNS = [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
-
-  // ---- Supermarket (free-explore scene) -------------------------------------------
+  // ---- Supermarket (physically attached to the south end of the street) --------
   // Each entry is a clickable word placed at an anchor (x, z) in the store.
   // signY = height of its floating sign; big = wall/entrance sign size.
   const GROCERY = [
-    { id: 'g-store', hanzi: '超市', en: 'Supermarket', note: 'chāo (super-) + shì (market) — the store itself.', signY: 3.3, big: true, x: 0, z: -14.3,
+    { id: 'g-store', hanzi: '超市', en: 'Supermarket', note: 'chāo (super-) + shì (market) — the store itself, on its sign above the door.', signY: 5.55, big: true, x: 0, z: 15.8,
       syllables: [{ hanzi: '超', py: 'chāo', tone: 1 }, { hanzi: '市', py: 'shì', tone: 4 }] },
     { id: 'g-entrance', hanzi: '入口', en: 'Entrance', note: 'rù (enter) + kǒu (mouth / opening).', signY: 3.1, x: 0, z: 14.5,
       syllables: [{ hanzi: '入', py: 'rù', tone: 4 }, { hanzi: '口', py: 'kǒu', tone: 3 }] },
@@ -87,8 +85,13 @@
   ];
 
   // Store bounds + fixture colliders (AABB in store-local metres).
+  // The store is physically attached to the south end of the night-market
+  // street: world z = local z + zOffset. Its facade (with the 入口 opening)
+  // sits at world z ≈ -25, so you simply walk down the street and in.
   const STORE = {
+    zOffset: -40.5,
     minX: -12.6, maxX: 12.6, minZ: -14.6, maxZ: 14.8,
+    facade: { z: -25.0, thickness: 0.6, open: 4.2, width: 13.5 },
     colliders: [
       { x0: -12.3, z0: 6.7, x1: -6.7, z1: 11.8 },     // fruit stand
       { x0: -12.3, z0: -0.3, x1: -7.2, z1: 4.8 },     // vegetable stand
@@ -148,7 +151,7 @@
   }
 
   SM.Data = {
-    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS, GROCERY, STORE,
+    TONES, PHRASES, STATIONS, MISSIONS, GROCERY, STORE,
     phraseById, stationById, pinyinOf, meaningOptions, normalizeHanzi, speechMatches,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

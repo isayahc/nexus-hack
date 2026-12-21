@@ -60,7 +60,9 @@ console.log('\nStations + missions');
   const phraseIds = new Set(D.PHRASES.map((p) => p.id));
   check('all stations unique ids', stationIds.size === D.STATIONS.length);
   check('every station sign carries tone-marked pinyin', D.STATIONS.every((s) => s.sign && s.signPy && s.signPy.length > 0), D.STATIONS.map((s) => `${s.sign} ${s.signPy}`).join(' · '));
-  check('gate signs carry pinyin', D.GATE_SIGNS.length === 2 && D.GATE_SIGNS.every((g) => g.ch && g.py), D.GATE_SIGNS.map((g) => `${g.ch} ${g.py}`).join(' · '));
+  check('gate keeper stands beside the supermarket entrance on the street', D.stationById('gate').x > 2 && D.stationById('gate').z > -25 && D.stationById('gate').z < -18);
+  check('store is attached south of the street (world z = local z + zOffset)', D.STORE.zOffset < -30 && D.GROCERY.every((g) => g.z + D.STORE.zOffset < -24.5), 'offset ' + D.STORE.zOffset);
+  check('facade opening is narrower than the street corridor', D.STORE.facade.open < 5.1 && D.STORE.facade.open > 3);
   check('six orders on day 1', D.MISSIONS.length === 6);
   let ok = true;
   for (const m of D.MISSIONS) if (!phraseIds.has(m.phrase) || !stationIds.has(m.station)) ok = false;
@@ -97,7 +99,7 @@ console.log('\nSupermarket words');
       if (s.tone === 5) { if (hasAnyToneMark) toneOk = false; }
       else if (!hasMark) toneOk = false;
     }
-    if (g.x < D.STORE.minX || g.x > D.STORE.maxX || g.z < D.STORE.minZ || g.z > D.STORE.maxZ) boundsOk = false;
+    if (g.x < D.STORE.minX || g.x > D.STORE.maxX || g.z < D.STORE.minZ || g.z > 16.2) boundsOk = false;   // facade sign sits at z≈15.8
   }
   check('grocery hanzi = syllables joined, each has en + note', shapeOk);
   check('grocery tones match pinyin diacritics', toneOk);

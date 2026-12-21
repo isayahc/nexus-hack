@@ -12,12 +12,10 @@ window.SCRAP = window.SCRAP || {};
   let ui = null;
 
   const state = {
-    mode: 'title',            // title | play (street) | explore (supermarket)
-    scene: 'street',          // street | market
+    mode: 'title',            // title | play — one continuous world: street → supermarket
     player: { x: 0, z: 15.5, yaw: Math.PI, moving: false, target: null },
     done: [],                 // phrase ids served (in order)
     foundGrocery: [],         // supermarket word ids found
-    streetPos: null,          // where the courier was in the street before visiting the store
     toneRight: 0, toneWrong: 0,
     startedAt: 0,
     pendingStation: null,     // walk-to-and-open
@@ -27,8 +25,17 @@ window.SCRAP = window.SCRAP || {};
   let nearStation = null;
   let nearGrocery = null;
   let resultsShown = false;
-  let sceneChanged = false;
   const keys = {};
+
+  // World colliders: supermarket fixtures (local → world via zOffset) + the
+  // facade panels either side of the 入口 doorway at the south end of the street.
+  const OFF = D.STORE.zOffset;
+  const FAC = D.STORE.facade;
+  const WORLD_COLLIDERS = [
+    ...D.STORE.colliders.map((c) => ({ x0: c.x0, x1: c.x1, z0: c.z0 + OFF, z1: c.z1 + OFF })),
+    { x0: FAC.open, x1: FAC.width, z0: FAC.z - FAC.thickness / 2, z1: FAC.z + FAC.thickness / 2 },
+    { x0: -FAC.width, x1: -FAC.open, z0: FAC.z - FAC.thickness / 2, z1: FAC.z + FAC.thickness / 2 },
+  ];
 
   // --- missions / progress ---------------------------------------------------------
   function activeMission() {
@@ -102,37 +109,14 @@ window.SCRAP = window.SCRAP || {};
       const grocery = state.foundGrocery.map((id) => D.GROCERY.find((g) => g.id === id)).filter(Boolean);
       ui.showPhrasebook(learned, grocery);
     },
-    explore() {
-      // enter the supermarket (from the title screen or from the street)
-      if (state.mode === 'play') state.streetPos = { x: state.player.x, z: state.player.z, yaw: state.player.yaw };
-      if (state.mode === 'title') { ui.hideTitle(); ui.showHud(); }
-      state.mode = 'explore';
-      state.scene = 'market';
-      state.player.x = 0; state.player.z = 12.4; state.player.yaw = Math.PI; state.player.target = null;
-      state.pendingStation = null;
-      sceneChanged = true;
-      ui.toast('<b class="gold">SUPERMARKET</b> — click any product or sign to see the word and hear the tones', 3200);
-    },
-    toggleScene() {
-      if (state.mode === 'explore') {
-        // back to the night market street
-        state.mode = 'play';
-        state.scene = 'street';
-        const sp = state.streetPos || { x: 0, z: 15.5, yaw: Math.PI };
-        state.player.x = sp.x; state.player.z = sp.z; state.player.yaw = sp.yaw; state.player.target = null;
-        state.streetPos = null;
-        sceneChanged = true;
-      } else if (state.mode === 'play') {
-        api.explore();
-      }
-    },
     promptAction() {
-      if (state.mode === 'explore') { if (nearGrocery) openGroceryCard(nearGrocery); return; }
-      if (nearStation) openStation(nearStation);
+      const g = nearestPick();
+      if (g && g.kind === 'grocery') { openGroceryCard(g.item); return; }
+      if (g && g.kind === 'station' && nearStation) openStation(nearStation);
     },
     toneResult(ok) { if (ok) state.toneRight++; else state.toneWrong++; save(); },
     orderComplete(phrase, station, review) {
-      if (state.mode === 'explore') {
+      if (D.GROCERY.some((g) => g.id === phrase.id)) {
         // supermarket word: record as found, keep exploring
         if (!state.foundGrocery.includes(phrase.id)) { state.foundGrocery.push(phrase.id); save(); }
         A.correct();
@@ -195,8 +179,11 @@ window.SCRAP = window.SCRAP || {};
     keys[k] = true;
     if (state.mode === 'title') return;
     if (k === 'e' && !ui.cardOpen()) {
-      if (state.mode === 'explore' && nearGrocery) { openGroceryCard(nearGrocery); ev.preventDefault(); }
-      else if (state.mode === 'play' && nearStation) { openStation(nearStation); ev.preventDefault(); }
+      const pick = nearestPick();
+      if (pick) {
+        if (pick.kind === 'grocery') openGroceryCard(pick.item); else openStation(nearStation);
+        ev.preventDefault();
+      }
     }
     if (k === 'escape') ui.closeAllModals();
   });
@@ -205,19 +192,12 @@ window.SCRAP = window.SCRAP || {};
   canvas.addEventListener('pointerdown', (ev) => {
     if (state.mode === 'title' || ui.cardOpen()) return;
     if (!ui.pbWrap.classList.contains('hidden')) return;
-    if (state.mode === 'explore') {
-      // supermarket: click a product or sign -> open its word card directly
-      for (const g of D.GROCERY) {
-        const sp = view.stationScreenPos(g.x, g.z, g.signY);
-        if (sp.behind) continue;
-        const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
-        if (dx * dx + dy * dy < 52 * 52) { openGroceryCard(g); return; }
-      }
-      const gp = view.groundPoint(ev.clientX, ev.clientY);
-      if (gp) {
-        state.player.target = { x: clamp(gp.x, D.STORE.minX, D.STORE.maxX), z: clamp(gp.z, D.STORE.minZ, D.STORE.maxZ) };
-      }
-      return;
+    // click a supermarket product or sign -> open its word card directly
+    for (const g of D.GROCERY) {
+      const sp = view.stationScreenPos(g.x, g.z + OFF, g.signY);
+      if (sp.behind) continue;
+      const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
+      if (dx * dx + dy * dy < 52 * 52) { openGroceryCard(g); return; }
     }
     // tap near a station -> walk to it and open
     for (const st of D.STATIONS) {
@@ -225,7 +205,7 @@ window.SCRAP = window.SCRAP || {};
       if (sp.behind) continue;
       const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
       if (dx * dx + dy * dy < 70 * 70) {
-        const stand = st.type === 'stall' ? { x: st.x * 0.68, z: st.z } : { x: 0, z: st.z + 2.2 };
+        const stand = st.type === 'stall' ? { x: st.x * 0.68, z: st.z } : { x: st.x, z: st.z + 2.2 };
         state.player.target = stand;
         state.pendingStation = st.id;
         return;
@@ -233,7 +213,7 @@ window.SCRAP = window.SCRAP || {};
     }
     const gp = view.groundPoint(ev.clientX, ev.clientY);
     if (gp) {
-      state.player.target = { x: clamp(gp.x, -5.1, 5.1), z: clamp(gp.z, -19.5, 21) };
+      state.player.target = { x: clamp(gp.x, D.STORE.minX, D.STORE.maxX), z: clamp(gp.z, D.STORE.minZ + OFF, 21) };
       state.pendingStation = null;
     }
   });
@@ -248,31 +228,26 @@ window.SCRAP = window.SCRAP || {};
   // --- per-frame game logic ---------------------------------------------------------------------
   const SPEED = 4.9;
 
+  // One continuous world: street corridor (north) + supermarket interior (south),
+  // joined by the facade doorway. Everything is checked in world coordinates.
   function blockedAt(x, z) {
     const R = 0.42;
-    for (const c of D.STORE.colliders) {
+    for (const c of WORLD_COLLIDERS) {
       if (x > c.x0 - R && x < c.x1 + R && z > c.z0 - R && z < c.z1 + R) return true;
     }
-    return false;
+    if (z > -24.9) return x < -5.1 || x > 5.1 || z > 21;        // street corridor
+    return x < D.STORE.minX || x > D.STORE.maxX || z < D.STORE.minZ + OFF;  // store interior
   }
-  // move with bounds + (in the supermarket) fixture collision, sliding along edges
-  function moveTo(p, nx, nz, inMarket) {
-    if (inMarket) {
-      nx = clamp(nx, D.STORE.minX, D.STORE.maxX);
-      nz = clamp(nz, D.STORE.minZ, D.STORE.maxZ);
-      if (!blockedAt(nx, nz)) { p.x = nx; p.z = nz; return true; }
-      if (!blockedAt(nx, p.z)) { p.x = nx; return true; }
-      if (!blockedAt(p.x, nz)) { p.z = nz; return true; }
-      return false;
-    }
-    p.x = clamp(nx, -5.1, 5.1);
-    p.z = clamp(nz, -19.5, 21);
-    return true;
+  // move with bounds + fixture collision, sliding along edges
+  function moveTo(p, nx, nz) {
+    if (!blockedAt(nx, nz)) { p.x = nx; p.z = nz; return true; }
+    if (!blockedAt(nx, p.z)) { p.x = nx; return true; }
+    if (!blockedAt(p.x, nz)) { p.z = nz; return true; }
+    return false;
   }
 
   function stepGame(dt) {
     const p = state.player;
-    const inMarket = state.mode === 'explore';
     let mx = 0, mz = 0;
     if (keys['w'] || keys['arrowup']) mz -= 1;
     if (keys['s'] || keys['arrowdown']) mz += 1;
@@ -284,7 +259,7 @@ window.SCRAP = window.SCRAP || {};
     if (mx !== 0 || mz !== 0) {
       const len = Math.hypot(mx, mz);
       const dx = mx / len, dz = mz / len;
-      moveTo(p, p.x + dx * SPEED * dt, p.z + dz * SPEED * dt, inMarket);
+      moveTo(p, p.x + dx * SPEED * dt, p.z + dz * SPEED * dt);
       p.yaw = Math.atan2(dx, dz);
       p.target = null; state.pendingStation = null;
       moved = true;
@@ -294,7 +269,7 @@ window.SCRAP = window.SCRAP || {};
       if (d < 0.12) { p.target = null; }
       else {
         const step = Math.min(SPEED * dt, d);
-        const ok = moveTo(p, p.x + (dx / d) * step, p.z + (dz / d) * step, inMarket);
+        const ok = moveTo(p, p.x + (dx / d) * step, p.z + (dz / d) * step);
         if (!ok) p.target = null;                       // stuck against a fixture: drop the target
         p.yaw = Math.atan2(dx, dz);
         moved = true;
@@ -302,28 +277,33 @@ window.SCRAP = window.SCRAP || {};
     }
     p.moving = moved;
 
-    // proximity
-    if (inMarket) {
-      nearStation = null;
-      nearGrocery = null;
-      let bd = 3.4;
-      for (const g of D.GROCERY) {
-        const d = Math.hypot(g.x - p.x, g.z - p.z);
-        if (d < bd) { bd = d; nearGrocery = g; }
-      }
-    } else {
-      nearGrocery = null;
-      let best = null, bestD = 3.3;
-      for (const st of D.STATIONS) {
-        const d = Math.hypot(st.x - p.x, st.z - p.z);
-        if (d < bestD) { bestD = d; best = st; }
-      }
-      nearStation = best;
-      if (nearStation && state.pendingStation === nearStation.id && !ui.cardOpen()) {
-        state.pendingStation = null;
-        openStation(nearStation);
-      }
+    // proximity: street stations + supermarket words (world coordinates)
+    nearGrocery = null;
+    let bd = 3.4;
+    for (const g of D.GROCERY) {
+      const d = Math.hypot(g.x - p.x, (g.z + OFF) - p.z);
+      if (d < bd) { bd = d; nearGrocery = g; }
     }
+    let best = null, bestD = 3.3;
+    for (const st of D.STATIONS) {
+      const d = Math.hypot(st.x - p.x, st.z - p.z);
+      if (d < bestD) { bestD = d; best = st; }
+    }
+    nearStation = best;
+    if (nearStation && state.pendingStation === nearStation.id && !ui.cardOpen()) {
+      state.pendingStation = null;
+      openStation(nearStation);
+    }
+  }
+
+  // whichever is closer: a supermarket word or a street station
+  function nearestPick() {
+    const p = state.player;
+    const gD = nearGrocery ? Math.hypot(nearGrocery.x - p.x, (nearGrocery.z + OFF) - p.z) : 99;
+    const sD = nearStation ? Math.hypot(nearStation.x - p.x, nearStation.z - p.z) : 99;
+    if (nearGrocery && gD <= sD) return { kind: 'grocery', item: nearGrocery };
+    if (nearStation) return { kind: 'station' };
+    return null;
   }
 
   // --- main loop ------------------------------------------------------------------------------------
@@ -336,43 +316,40 @@ window.SCRAP = window.SCRAP || {};
     if (fpsAcc >= 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
     state.time += dt;
 
-    if (state.mode === 'play' || state.mode === 'explore') stepGame(dt);
+    if (state.mode === 'play') stepGame(dt);
 
     const act = state.mode === 'play' ? activeMission() : null;
     const activeStation = state.mode === 'play' && act ? D.stationById(act.station) : null;
     view.frame({
       time: state.time,
-      scene: state.scene,
       player: state.player,
       activeStation,
       doneStations: state.mode === 'play' ? doneStations() : new Set(),
       zoom: state.zoom,
     }, dt);
-    if (sceneChanged) { view.snapCamera(); sceneChanged = false; }
 
-    if (state.mode === 'play' || state.mode === 'explore') {
-      const inMarket = state.mode === 'explore';
+    if (state.mode === 'play') {
       let prompt = '';
       if (!ui.cardOpen()) {
-        if (inMarket) {
-          if (nearGrocery) prompt = `SEE — ${nearGrocery.hanzi} ${D.pinyinOf(nearGrocery)}  [E]`;
-        } else if (nearStation) {
+        const pick = nearestPick();
+        if (pick && pick.kind === 'grocery') {
+          prompt = `SEE — ${pick.item.hanzi} ${D.pinyinOf(pick.item)}  [E]`;
+        } else if (pick && pick.kind === 'station') {
           const info = stationPhrase(nearStation);
           if (info) prompt = (info.review ? 'REVIEW — ' : 'OPEN ORDER — ') + nearStation.label + '  [E]';
         }
       }
       ui.updateHud({
-        mode: state.scene,
         mission: act,
         missionIndex: act ? D.MISSIONS.indexOf(act) : MISSION_COUNT,
         missionCount: MISSION_COUNT,
         stationLabel: act ? D.stationById(act.station).label : '',
-        explore: inMarket ? { found: state.foundGrocery.length, total: D.GROCERY.length } : null,
+        foundGrocery: state.foundGrocery.length,
+        groceryTotal: D.GROCERY.length,
         prompt, fps,
         doneCount: state.done.length,
       });
       ui.drawMinimap({
-        mode: state.scene,
         player: state.player,
         activeStation,
         doneStations: doneStations(),
@@ -395,7 +372,6 @@ window.SCRAP = window.SCRAP || {};
   // test hooks
   window.YESHI_DEBUG = () => ({
     mode: state.mode,
-    scene: state.scene,
     player: { x: Math.round(state.player.x * 100) / 100, z: Math.round(state.player.z * 100) / 100 },
     near: nearStation ? nearStation.id : null,
     nearGrocery: nearGrocery ? nearGrocery.id : null,
@@ -407,19 +383,18 @@ window.SCRAP = window.SCRAP || {};
     resultsOpen: !ui.resWrap.classList.contains('hidden'),
     phrasebookOpen: !ui.pbWrap.classList.contains('hidden'),
     promptText: (document.querySelector('.prompt') || {}).textContent || '',
+    promptHidden: document.querySelector('.prompt') ? document.querySelector('.prompt').classList.contains('hidden') : true,
     keysDown: Object.keys(keys).filter((k) => keys[k]),
-    target: state.player.target ? { ...state.player.target } : null,
   });
   window.YESHI_TEST = {
     teleport(x, z) { state.player.x = x; state.player.z = z; state.player.target = null; },
     prompt() { api.promptAction(); },
-    explore() { api.explore(); },
-    toggleScene() { api.toggleScene(); },
     groceryScreen(id) {
       const g = D.GROCERY.find((x) => x.id === id);
-      return g ? view.stationScreenPos(g.x, g.z, g.signY) : null;
+      return g ? view.stationScreenPos(g.x, g.z + OFF, g.signY) : null;
     },
     openGrocery(id) { const g = D.GROCERY.find((x) => x.id === id); if (g) openGroceryCard(g); },
+    walkable(x, z) { return !blockedAt(x, z); },
   };
 
   requestAnimationFrame((t) => { last = t; loop(t); });

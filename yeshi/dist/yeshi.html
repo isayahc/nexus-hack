@@ -206,19 +206,17 @@ const{Matrix3:e,Vector2:t,Color:n,mergeUniforms:r,Vector3:i,CubeUVReflectionMapp
 
   // Stations along the street (world coordinates, metres). type: npc | stall
   const STATIONS = [
-    { id: 'gate', type: 'npc', x: 0, z: -22.2, sign: '客', signPy: 'kè', label: 'Gate keeper' },
+    { id: 'gate', type: 'npc', x: 3.6, z: -21.5, sign: '客', signPy: 'kè', label: 'Gate keeper' },
     { id: 'tea', type: 'stall', x: -6.5, z: 8, sign: '茶', signPy: 'chá', label: 'Tea stall' },
     { id: 'noodle', type: 'stall', x: 6.5, z: 3, sign: '面', signPy: 'miàn', label: 'Noodle stall' },
     { id: 'fruit', type: 'stall', x: -6.5, z: -6, sign: '果', signPy: 'guǒ', label: 'Fruit stall' },
     { id: 'lantern', type: 'stall', x: 6.5, z: -10, sign: '灯', signPy: 'dēng', label: 'Lantern stall' },
   ];
-  const GATE_SIGNS = [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
-
-  // ---- Supermarket (free-explore scene) -------------------------------------------
+  // ---- Supermarket (physically attached to the south end of the street) --------
   // Each entry is a clickable word placed at an anchor (x, z) in the store.
   // signY = height of its floating sign; big = wall/entrance sign size.
   const GROCERY = [
-    { id: 'g-store', hanzi: '超市', en: 'Supermarket', note: 'chāo (super-) + shì (market) — the store itself.', signY: 3.3, big: true, x: 0, z: -14.3,
+    { id: 'g-store', hanzi: '超市', en: 'Supermarket', note: 'chāo (super-) + shì (market) — the store itself, on its sign above the door.', signY: 5.55, big: true, x: 0, z: 15.8,
       syllables: [{ hanzi: '超', py: 'chāo', tone: 1 }, { hanzi: '市', py: 'shì', tone: 4 }] },
     { id: 'g-entrance', hanzi: '入口', en: 'Entrance', note: 'rù (enter) + kǒu (mouth / opening).', signY: 3.1, x: 0, z: 14.5,
       syllables: [{ hanzi: '入', py: 'rù', tone: 4 }, { hanzi: '口', py: 'kǒu', tone: 3 }] },
@@ -251,8 +249,13 @@ const{Matrix3:e,Vector2:t,Color:n,mergeUniforms:r,Vector3:i,CubeUVReflectionMapp
   ];
 
   // Store bounds + fixture colliders (AABB in store-local metres).
+  // The store is physically attached to the south end of the night-market
+  // street: world z = local z + zOffset. Its facade (with the 入口 opening)
+  // sits at world z ≈ -25, so you simply walk down the street and in.
   const STORE = {
+    zOffset: -40.5,
     minX: -12.6, maxX: 12.6, minZ: -14.6, maxZ: 14.8,
+    facade: { z: -25.0, thickness: 0.6, open: 4.2, width: 13.5 },
     colliders: [
       { x0: -12.3, z0: 6.7, x1: -6.7, z1: 11.8 },     // fruit stand
       { x0: -12.3, z0: -0.3, x1: -7.2, z1: 4.8 },     // vegetable stand
@@ -312,7 +315,7 @@ const{Matrix3:e,Vector2:t,Color:n,mergeUniforms:r,Vector3:i,CubeUVReflectionMapp
   }
 
   SM.Data = {
-    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS, GROCERY, STORE,
+    TONES, PHRASES, STATIONS, MISSIONS, GROCERY, STORE,
     phraseById, stationById, pinyinOf, meaningOptions, normalizeHanzi, speechMatches,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -603,22 +606,39 @@ SCRAP.Render = (() => {
       }
     }
 
-    // ================= GATE (paifang) =================
-    const gate = new THREE.Group();
-    gate.position.set(0, 0, -24.5);
-    gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), -4.6, 3.1, 0));
-    gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), 4.6, 3.1, 0));
-    gate.add(box(10.6, 0.55, 0.8, lam(0x6e241c), 0, 6.3, 0));
-    gate.add(box(11.4, 0.32, 1.5, lam(0x3a1a14), 0, 6.85, 0));
-    const gs = SCRAP.Data.GATE_SIGNS || [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
-    const signFront = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture(gs[0].ch, '#1a0f0a', '#ffd27a', gs[0].py) }));
-    signFront.position.set(-1.4, 5.15, 0.42);
-    const signFront2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture(gs[1].ch, '#1a0f0a', '#ffd27a', gs[1].py) }));
-    signFront2.position.set(1.4, 5.15, 0.42);
-    gate.add(signFront, signFront2);
-    streetRoot.add(gate);
+    // ================= SUPERMARKET STOREFRONT (south end of the street) =================
+    // The store interior (marketRoot) is attached at zOffset; its facade stands at
+    // the end of the street with an open doorway, so you walk straight in.
+    const SF = SCRAP.Data.STORE;
+    const facadeZ = 15.5;                                   // local z in marketRoot
+    const marketRoot = new THREE.Group();
+    marketRoot.position.set(0, 0, SF.zOffset);
+    scene.add(marketRoot);
+    {
+      const wallMat = lam(0xe9e4d8), stripeMat = lam(0x1f8a7a), frame = lam(0x8a8f96);
+      const op = SF.facade.open, w = SF.facade.width;
+      // side panels + header above the opening (local coords, marketRoot)
+      for (const s of [-1, 1]) {
+        const panel = box(w - op, 4.8, 0.5, wallMat, s * (op + (w - op) / 2), 2.4, facadeZ);
+        marketRoot.add(panel);
+        const st = box(w - op, 0.7, 0.56, stripeMat, s * (op + (w - op) / 2), 1.1, facadeZ + 0.02);
+        marketRoot.add(st);
+      }
+      marketRoot.add(box(op * 2, 1.2, 0.5, wallMat, 0, 4.2, facadeZ));          // header
+      marketRoot.add(box(op * 2, 0.35, 0.56, stripeMat, 0, 3.78, facadeZ + 0.02));
+      marketRoot.add(box(0.28, 3.6, 0.4, frame, -op, 1.8, facadeZ));           // door frames
+      marketRoot.add(box(0.28, 3.6, 0.4, frame, op, 1.8, facadeZ));
+      // (the big 超市 sign above the doorway is drawn by the clickable-sign loop)
+      // entrance lanterns hanging beside the doorway
+      for (const s of [-1, 1]) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), new THREE.MeshBasicMaterial({ color: s < 0 ? 0xff5a3a : 0xffb347 }));
+        l.scale.set(1, 1.18, 1);
+        l.position.set(s * (op + 1.4), 3.3, facadeZ + 0.45);
+        marketRoot.add(l);
+        marketRoot.add(box(0.16, 0.1, 0.16, lam(0x2a1a10), s * (op + 1.4), 3.72, facadeZ + 0.45));
+        marketRoot.add(box(0.05, 0.28, 0.05, basic(0xffd27a), s * (op + 1.4), 2.8, facadeZ + 0.45));
+      }
+    }
 
     // ================= LANTERNS + LIGHTS =================
     const lanternGeo = new THREE.SphereGeometry(0.34, 10, 8);
@@ -647,8 +667,6 @@ SCRAP.Render = (() => {
         addLantern(x, y - 0.5, z, i % 2 ? 0xff5a3a : 0xffb347, withLight && i === 2);
       }
     }
-    addLantern(-3.4, 5.6, -24.0, 0xff5a3a, true);
-    addLantern(3.4, 5.6, -24.0, 0xffb347, false);
 
     // ================= STALLS =================
     const stations = {};       // id -> { group, ...fx }
@@ -738,22 +756,20 @@ SCRAP.Render = (() => {
       if (st.type === 'stall') buildStall(st, st.x < 0 ? -1 : 1);
     }
 
-    // gate keeper NPC (at the far gate, facing up the street)
+    // gate keeper NPC (beside the supermarket entrance, facing up the street)
     const keeper = makePerson({ coat: 0x8a2f24, hat: 0x3a2414, bag: false });
-    keeper.group.position.set(0, 0, -22.2);
+    const gst = SCRAP.Data.STATIONS.find((s) => s.id === 'gate') || { x: 3.6, z: -21.5 };
+    keeper.group.position.set(gst.x, 0, gst.z);
     keeper.group.rotation.y = 0;
     streetRoot.add(keeper.group);
 
-    // ================= SUPERMARKET (free-explore scene) =================
-    const marketRoot = new THREE.Group();
-    marketRoot.visible = false;
-    scene.add(marketRoot);
+    // ================= SUPERMARKET INTERIOR (attached south of the street) =================
     (function buildMarket() {
       const M = marketRoot;
-      // bright store lighting
-      const l1 = new THREE.PointLight(0xfff1dc, 80, 46, 1.7); l1.position.set(-5, 4.8, 5); M.add(l1);
-      const l2 = new THREE.PointLight(0xfff1dc, 80, 46, 1.7); l2.position.set(6, 4.8, -6); M.add(l2);
-      const sun2 = new THREE.DirectionalLight(0xfff6e6, 1.1); sun2.position.set(8, 24, 10); M.add(sun2);
+      // bright store lighting (point lights with falloff, so the night street stays dark)
+      const l1 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l1.position.set(-6, 4.8, 8); M.add(l1);
+      const l2 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l2.position.set(6, 4.8, 8); M.add(l2);
+      const l3 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l3.position.set(0, 4.8, -6); M.add(l3);
 
       // checker-tile floor (one mesh, canvas texture)
       const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
@@ -775,10 +791,8 @@ SCRAP.Render = (() => {
       M.add(box(0.56, 0.7, 31.5, stripe, -13.48, 1.1, 0));
       M.add(box(0.56, 0.7, 31.5, stripe, 13.48, 1.1, 0));
       const pillar = lam(0x8a8f96);
-      // entrance: floor mat + low side bollards (no arch — it would block the follow camera)
+      // entrance: floor mat just inside the facade opening
       M.add(box(4.8, 0.05, 1.0, lam(0x1f8a7a), 0, 0.04, 14.5));
-      M.add(box(0.34, 1.0, 0.34, pillar, -2.9, 0.5, 14.8));
-      M.add(box(0.34, 1.0, 0.34, pillar, 2.9, 0.5, 14.8));
       // ceiling light panels
       for (const [lx, lz] of [[-6, 8], [6, 8], [-6, -2], [6, -2], [-6, -11], [6, -11]]) {
         M.add(box(4.6, 0.12, 1.5, basic(0xfff8e8), lx, 4.7, lz));
@@ -936,12 +950,6 @@ SCRAP.Render = (() => {
     const cam = { x: 0, y: 9, z: 27, zoom: 1, tx: 0, ty: 9, tz: 27 };
     function frame(state, dt) {
       const t = state.time;
-      // switch between the night-market street and the supermarket
-      const isMarket = state.scene === 'market';
-      if (streetRoot.visible === isMarket) {
-        streetRoot.visible = !isMarket;
-        marketRoot.visible = isMarket;
-      }
       // lanterns sway
       for (const l of lanterns) {
         const sw = Math.sin(t * 1.3 + l.phase) * 0.07;
@@ -1152,19 +1160,15 @@ SCRAP.UI = (() => {
       <div class="title-inner">
         <div class="chip">01&ensp;<i>//</i>&ensp;NIGHT MARKET</div>
         <h1>YÈSHÌ<em>夜市</em></h1>
-        <p class="tag">Learn Mandarin one order at a time.<br>Walk the market, hear the tones, serve six orders.</p>
+        <p class="tag">Learn Mandarin one order at a time.<br>Walk the market, hear the tones, serve six orders — then step into the supermarket.</p>
         <div class="row">
           <button class="big yellow" id="btn-start">START THE EVENING&ensp;›</button>
           <button class="big ghost" id="btn-help">?</button>
-        </div>
-        <div class="row">
-          <button class="big" id="btn-explore">🏪 SUPERMARKET&ensp;·&ensp;EXPLORE</button>
         </div>
         <p class="sub">Sound is synthesized offline · no install · works in one file</p>
       </div>`;
     const startB = title.querySelector('#btn-start');
     startB.onclick = () => api.start(false);
-    title.querySelector('#btn-explore').onclick = () => api.explore();
     title.querySelector('#btn-help').onclick = () => api.help();
 
     // ================= HUD =================
@@ -1177,7 +1181,6 @@ SCRAP.UI = (() => {
     const fpsL = el('span', 'dim fps', tr, '-- fps');
     const btn = (label, title, fn) => { const b = el('button', 'hbtn', tr, label); b.title = title; b.onclick = fn; return b; };
     const audioB = btn('🔊', 'sound on/off', () => { audioB.textContent = api.mute() ? '🔇' : '🔊'; });
-    const storeB = btn('🏪 SUPERMARKET', 'switch scene: night market / supermarket', () => api.toggleScene());
     btn('📖 PHRASEBOOK', 'learned words', () => api.phrasebook());
     const fsB = btn('⛶', 'fullscreen', () => api.fullscreen());
     fsB.classList.add('hide-mobile');
@@ -1190,6 +1193,9 @@ SCRAP.UI = (() => {
     // ---- mini map (bottom-left) ----
     const mapWrap = el('div', 'hud panel minimap', hud);
     const mapCv = el('canvas', 'mapcv', mapWrap);
+    // Unified world map: night-market street (bottom) leads into the supermarket
+    // (top, through the 入口 doorway). Stations, word dots, active-order ring,
+    // served/found states and the player arrow all on one map.
     function drawMinimap(info) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = 112, H = 236;
@@ -1200,40 +1206,64 @@ SCRAP.UI = (() => {
       const c = mapCv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
-      if (info.mode === 'market') { drawMarketMap(c, W, H, info); return; }
-      const padY = 10;
-      const X = (x) => W / 2 + (x / 9.5) * (W / 2 - 12);
-      const Y = (z) => padY + ((z + 27) / 51) * (H - padY * 2);   // top = far gate, bottom = entrance
-      // street strip + curbs
+      const D = SCRAP.Data, OFF = D.STORE.zOffset, FAC = D.STORE.facade;
+      const Z0 = -56, Z1 = 21;                                  // world z range: top = store back wall
+      const X = (x) => W / 2 + (x / 15.5) * (W / 2 - 6);
+      const Y = (z) => 8 + ((z - Z0) / (Z1 - Z0)) * (H - 16);
+
+      // ---- supermarket interior (top) ----
+      c.fillStyle = 'rgba(221,216,203,0.13)';
+      c.strokeStyle = 'rgba(221,216,203,0.6)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.rect(X(-13.5), Y(Z0), X(13.5) - X(-13.5), Y(-25.5) - Y(Z0));
+      c.fill(); c.stroke();
+      // store fixtures
+      c.fillStyle = 'rgba(221,216,203,0.22)';
+      c.strokeStyle = 'rgba(221,216,203,0.45)';
+      c.lineWidth = 1;
+      for (const k of D.STORE.colliders) {
+        const z0 = k.z0 + OFF, z1 = k.z1 + OFF;
+        c.beginPath();
+        c.rect(X(k.x0), Y(z0), X(k.x1) - X(k.x0), Y(z1) - Y(z0));
+        c.fill(); c.stroke();
+      }
+      // facade line with doorway gap
+      c.strokeStyle = 'rgba(221,216,203,0.85)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(X(-8.2), Y(FAC.z)); c.lineTo(X(-FAC.open), Y(FAC.z));
+      c.moveTo(X(FAC.open), Y(FAC.z)); c.lineTo(X(8.2), Y(FAC.z));
+      c.stroke();
+      c.fillStyle = '#5bd68a';
+      c.fillRect(X(-FAC.open), Y(FAC.z) - 1.2, X(FAC.open) - X(-FAC.open), 2.4);
+
+      // ---- street strip (bottom) ----
       c.fillStyle = '#1a2238';
-      c.fillRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
+      c.fillRect(X(-6.4), Y(-25.5), X(6.4) - X(-6.4), Y(21) - Y(-25.5));
       c.strokeStyle = '#2c3550'; c.lineWidth = 1;
-      c.strokeRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
-      c.strokeStyle = 'rgba(120,140,180,0.35)'; c.lineWidth = 1.5;
-      for (const sx of [-6.4, 6.4]) { c.beginPath(); c.moveTo(X(sx), Y(-25)); c.lineTo(X(sx), Y(22)); c.stroke(); }
+      c.strokeRect(X(-6.4), Y(-25.5), X(6.4) - X(-6.4), Y(21) - Y(-25.5));
+      c.strokeStyle = 'rgba(120,140,180,0.35)'; c.lineWidth = 1.2;
+      for (const sx of [-6.4, 6.4]) { c.beginPath(); c.moveTo(X(sx), Y(-25.5)); c.lineTo(X(sx), Y(21)); c.stroke(); }
       // lantern strings
       for (const z of [14, 4, -6, -16]) {
         c.strokeStyle = 'rgba(255,210,122,0.16)';
         c.beginPath(); c.moveTo(X(-6.2), Y(z)); c.lineTo(X(6.2), Y(z)); c.stroke();
         c.fillStyle = 'rgba(255,180,90,0.55)';
-        c.beginPath(); c.arc(X(0), Y(z), 1.6, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(X(0), Y(z), 1.5, 0, Math.PI * 2); c.fill();
       }
-      // far gate (top)
-      c.fillStyle = '#8a2f24';
-      c.fillRect(X(-4.6) - 3, Y(-24.5) - 4, 6, 8);
-      c.fillRect(X(4.6) - 3, Y(-24.5) - 4, 6, 8);
-      c.fillRect(X(-4.6) - 3, Y(-24.5) - 6, X(4.6) - X(-4.6) + 6, 3);
-      // stations
-      for (const st of SCRAP.Data.STATIONS) {
+
+      // ---- street stations (sign tiles) ----
+      for (const st of D.STATIONS) {
         const px = X(st.x), py = Y(st.z);
         const done = info.doneStations.has(st.id);
         const active = info.activeStation && info.activeStation.id === st.id;
         if (st.type === 'stall') {
           c.fillStyle = done ? 'rgba(91,214,138,0.18)' : 'rgba(255,210,122,0.14)';
           c.strokeStyle = done ? '#5bd68a' : '#ffd27a';
-          c.lineWidth = 1.4;
+          c.lineWidth = 1.3;
+          const s = 8, r = 3;
           c.beginPath();
-          const s = 9, r = 3;
           c.moveTo(px - s + r, py - s);
           c.arcTo(px + s, py - s, px + s, py + s, r);
           c.arcTo(px + s, py + s, px - s, py + s, r);
@@ -1242,90 +1272,54 @@ SCRAP.UI = (() => {
           c.closePath();
           c.fill(); c.stroke();
           c.fillStyle = done ? '#8df0b4' : '#ffd27a';
-          c.font = 'bold 12px "Microsoft YaHei","PingFang SC","Noto Sans SC",serif';
+          c.font = 'bold 11px "Microsoft YaHei","PingFang SC","Noto Sans SC",serif';
           c.textAlign = 'center'; c.textBaseline = 'middle';
           c.fillText(st.sign, px, py + 0.5);
         } else {
           c.fillStyle = done ? 'rgba(91,214,138,0.2)' : 'rgba(138,47,36,0.55)';
           c.strokeStyle = done ? '#5bd68a' : '#ffb347';
-          c.lineWidth = 1.4;
-          c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill(); c.stroke();
+          c.lineWidth = 1.3;
+          c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
           c.fillStyle = done ? '#8df0b4' : '#ffe2a6';
-          c.font = 'bold 11px "Microsoft YaHei","PingFang SC",serif';
+          c.font = 'bold 10px "Microsoft YaHei","PingFang SC",serif';
           c.textAlign = 'center'; c.textBaseline = 'middle';
           c.fillText(st.sign, px, py + 0.5);
         }
         if (active) {
-          const pulse = 1.5 + Math.sin((info.time || 0) * 4) * 1.5;
+          const pulse = 1.2 + Math.sin((info.time || 0) * 4) * 1.3;
           c.strokeStyle = 'rgba(255,210,122,0.95)';
           c.lineWidth = 1.8;
-          c.beginPath(); c.arc(px, py, 12 + pulse, 0, Math.PI * 2); c.stroke();
+          c.beginPath(); c.arc(px, py, 11 + pulse, 0, Math.PI * 2); c.stroke();
           c.fillStyle = '#ffd27a';
-          c.beginPath(); c.arc(px, py - 17, 2.6, 0, Math.PI * 2); c.fill();
+          c.beginPath(); c.arc(px, py - 16, 2.4, 0, Math.PI * 2); c.fill();
         }
       }
-      // player arrow
+
+      // ---- supermarket word dots ----
+      const found = info.foundGrocery || new Set();
+      for (const g of D.GROCERY) {
+        const px = X(g.x), py = Y(g.z + OFF);
+        const ok = found.has(g.id);
+        c.fillStyle = ok ? '#5bd68a' : '#ffd27a';
+        c.beginPath(); c.arc(px, py, ok ? 2.6 : 2.1, 0, Math.PI * 2); c.fill();
+        if (ok) { c.strokeStyle = 'rgba(91,214,138,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(px, py, 4.6, 0, Math.PI * 2); c.stroke(); }
+      }
+
+      // ---- player arrow ----
       const px = X(info.player.x), py = Y(info.player.z);
       c.fillStyle = 'rgba(245,200,75,0.25)';
-      c.beginPath(); c.arc(px, py, 9, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.fill();
       c.save();
       c.translate(px, py);
       c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
       c.fillStyle = '#f5c84b';
       c.strokeStyle = '#1a1408'; c.lineWidth = 1;
       c.beginPath();
-      c.moveTo(0, -7.5); c.lineTo(5.2, 5.5); c.lineTo(0, 2.8); c.lineTo(-5.2, 5.5);
+      c.moveTo(0, -6.5); c.lineTo(4.6, 5); c.lineTo(0, 2.5); c.lineTo(-4.6, 5);
       c.closePath(); c.fill(); c.stroke();
       c.restore();
     }
 
-    // supermarket map: store outline, fixtures, word dots (found = green), player arrow
-    function drawMarketMap(c, W, H, info) {
-      const S = SCRAP.Data.STORE;
-      const X = (x) => W / 2 + (x / 14.5) * (W / 2 - 8);
-      const Y = (z) => 8 + ((z + 15.5) / 31.5) * (H - 16);
-      // store floor
-      c.fillStyle = 'rgba(221,216,203,0.13)';
-      c.strokeStyle = 'rgba(221,216,203,0.6)';
-      c.lineWidth = 1.2;
-      c.beginPath();
-      c.rect(X(-13.5), Y(-15.5), X(13.5) - X(-13.5), Y(15) - Y(-15.5));
-      c.fill(); c.stroke();
-      // fixtures
-      c.fillStyle = 'rgba(221,216,203,0.22)';
-      c.strokeStyle = 'rgba(221,216,203,0.45)';
-      c.lineWidth = 1;
-      for (const k of S.colliders) {
-        c.beginPath();
-        c.rect(X(k.x0), Y(k.z0), X(k.x1) - X(k.x0), Y(k.z1) - Y(k.z0));
-        c.fill(); c.stroke();
-      }
-      // entrance gap mark
-      c.fillStyle = '#5bd68a';
-      c.fillRect(X(-2.3), Y(15) - 1.5, X(2.3) - X(-2.3), 3);
-      // word dots
-      const found = info.foundGrocery || new Set();
-      for (const g of SCRAP.Data.GROCERY) {
-        const px = X(g.x), py = Y(g.z);
-        const ok = found.has(g.id);
-        c.fillStyle = ok ? '#5bd68a' : '#ffd27a';
-        c.beginPath(); c.arc(px, py, ok ? 3.2 : 2.6, 0, Math.PI * 2); c.fill();
-        if (ok) { c.strokeStyle = 'rgba(91,214,138,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(px, py, 5.2, 0, Math.PI * 2); c.stroke(); }
-      }
-      // player arrow
-      const px = X(info.player.x), py = Y(info.player.z);
-      c.fillStyle = 'rgba(245,200,75,0.25)';
-      c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill();
-      c.save();
-      c.translate(px, py);
-      c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
-      c.fillStyle = '#f5c84b';
-      c.strokeStyle = '#1a1408'; c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(0, -7); c.lineTo(4.8, 5); c.lineTo(0, 2.6); c.lineTo(-4.8, 5);
-      c.closePath(); c.fill(); c.stroke();
-      c.restore();
-    }
     const cardWrap = el('div', 'modal hidden', root);
     const cardEl = el('div', 'panel card', cardWrap);
     let card = null;
@@ -1760,24 +1754,14 @@ SCRAP.UI = (() => {
     // ================= HUD updates =================
     function updateHud(info) {
       // info: { mission, missionIndex, missionCount, stationLabel, prompt, fps, doneCount }
-      if (info.explore) {
-        missionL.innerHTML = `<small>SUPERMARKET · FREE EXPLORE</small><b>Click any product or sign — see the word, hear the tones</b>`;
-        dotsL.innerHTML = `<span class="dim">${info.explore.found} / ${info.explore.total} words found</span>`;
-      } else if (info.mission) {
+      if (info.mission) {
         missionL.innerHTML = `<small>ORDER ${info.missionIndex + 1} / ${info.missionCount} · ${info.stationLabel}</small><b>${info.mission.task}</b>`;
-        let dots = '';
-        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
-        dotsL.innerHTML = dots;
       } else {
-        missionL.innerHTML = `<small>ALL ORDERS SERVED</small><b>The market is yours — revisit any stall to review</b>`;
-        let dots = '';
-        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
-        dotsL.innerHTML = dots;
+        missionL.innerHTML = `<small>ALL ORDERS SERVED · FREE EXPLORE</small><b>Stalls to review, supermarket words to find (${info.foundGrocery || 0} / ${info.groceryTotal || 15})</b>`;
       }
-      storeB.textContent = info.mode === 'market' ? '🏮 NIGHT MARKET' : '🏪 SUPERMARKET';
-      hint.textContent = info.mode === 'market'
-        ? 'WASD / arrows or tap to walk · click a product or sign to see the word'
-        : 'WASD / arrows or tap the street to walk · walk up to a lit stall';
+      let dots = '';
+      for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
+      dotsL.innerHTML = dots;
       fpsL.textContent = info.fps + ' fps';
       if (info.prompt) { promptB.textContent = info.prompt; promptB.classList.remove('hidden'); }
       else promptB.classList.add('hidden');
@@ -1827,12 +1811,10 @@ window.SCRAP = window.SCRAP || {};
   let ui = null;
 
   const state = {
-    mode: 'title',            // title | play (street) | explore (supermarket)
-    scene: 'street',          // street | market
+    mode: 'title',            // title | play — one continuous world: street → supermarket
     player: { x: 0, z: 15.5, yaw: Math.PI, moving: false, target: null },
     done: [],                 // phrase ids served (in order)
     foundGrocery: [],         // supermarket word ids found
-    streetPos: null,          // where the courier was in the street before visiting the store
     toneRight: 0, toneWrong: 0,
     startedAt: 0,
     pendingStation: null,     // walk-to-and-open
@@ -1842,8 +1824,17 @@ window.SCRAP = window.SCRAP || {};
   let nearStation = null;
   let nearGrocery = null;
   let resultsShown = false;
-  let sceneChanged = false;
   const keys = {};
+
+  // World colliders: supermarket fixtures (local → world via zOffset) + the
+  // facade panels either side of the 入口 doorway at the south end of the street.
+  const OFF = D.STORE.zOffset;
+  const FAC = D.STORE.facade;
+  const WORLD_COLLIDERS = [
+    ...D.STORE.colliders.map((c) => ({ x0: c.x0, x1: c.x1, z0: c.z0 + OFF, z1: c.z1 + OFF })),
+    { x0: FAC.open, x1: FAC.width, z0: FAC.z - FAC.thickness / 2, z1: FAC.z + FAC.thickness / 2 },
+    { x0: -FAC.width, x1: -FAC.open, z0: FAC.z - FAC.thickness / 2, z1: FAC.z + FAC.thickness / 2 },
+  ];
 
   // --- missions / progress ---------------------------------------------------------
   function activeMission() {
@@ -1917,37 +1908,14 @@ window.SCRAP = window.SCRAP || {};
       const grocery = state.foundGrocery.map((id) => D.GROCERY.find((g) => g.id === id)).filter(Boolean);
       ui.showPhrasebook(learned, grocery);
     },
-    explore() {
-      // enter the supermarket (from the title screen or from the street)
-      if (state.mode === 'play') state.streetPos = { x: state.player.x, z: state.player.z, yaw: state.player.yaw };
-      if (state.mode === 'title') { ui.hideTitle(); ui.showHud(); }
-      state.mode = 'explore';
-      state.scene = 'market';
-      state.player.x = 0; state.player.z = 12.4; state.player.yaw = Math.PI; state.player.target = null;
-      state.pendingStation = null;
-      sceneChanged = true;
-      ui.toast('<b class="gold">SUPERMARKET</b> — click any product or sign to see the word and hear the tones', 3200);
-    },
-    toggleScene() {
-      if (state.mode === 'explore') {
-        // back to the night market street
-        state.mode = 'play';
-        state.scene = 'street';
-        const sp = state.streetPos || { x: 0, z: 15.5, yaw: Math.PI };
-        state.player.x = sp.x; state.player.z = sp.z; state.player.yaw = sp.yaw; state.player.target = null;
-        state.streetPos = null;
-        sceneChanged = true;
-      } else if (state.mode === 'play') {
-        api.explore();
-      }
-    },
     promptAction() {
-      if (state.mode === 'explore') { if (nearGrocery) openGroceryCard(nearGrocery); return; }
-      if (nearStation) openStation(nearStation);
+      const g = nearestPick();
+      if (g && g.kind === 'grocery') { openGroceryCard(g.item); return; }
+      if (g && g.kind === 'station' && nearStation) openStation(nearStation);
     },
     toneResult(ok) { if (ok) state.toneRight++; else state.toneWrong++; save(); },
     orderComplete(phrase, station, review) {
-      if (state.mode === 'explore') {
+      if (D.GROCERY.some((g) => g.id === phrase.id)) {
         // supermarket word: record as found, keep exploring
         if (!state.foundGrocery.includes(phrase.id)) { state.foundGrocery.push(phrase.id); save(); }
         A.correct();
@@ -2010,8 +1978,11 @@ window.SCRAP = window.SCRAP || {};
     keys[k] = true;
     if (state.mode === 'title') return;
     if (k === 'e' && !ui.cardOpen()) {
-      if (state.mode === 'explore' && nearGrocery) { openGroceryCard(nearGrocery); ev.preventDefault(); }
-      else if (state.mode === 'play' && nearStation) { openStation(nearStation); ev.preventDefault(); }
+      const pick = nearestPick();
+      if (pick) {
+        if (pick.kind === 'grocery') openGroceryCard(pick.item); else openStation(nearStation);
+        ev.preventDefault();
+      }
     }
     if (k === 'escape') ui.closeAllModals();
   });
@@ -2020,19 +1991,12 @@ window.SCRAP = window.SCRAP || {};
   canvas.addEventListener('pointerdown', (ev) => {
     if (state.mode === 'title' || ui.cardOpen()) return;
     if (!ui.pbWrap.classList.contains('hidden')) return;
-    if (state.mode === 'explore') {
-      // supermarket: click a product or sign -> open its word card directly
-      for (const g of D.GROCERY) {
-        const sp = view.stationScreenPos(g.x, g.z, g.signY);
-        if (sp.behind) continue;
-        const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
-        if (dx * dx + dy * dy < 52 * 52) { openGroceryCard(g); return; }
-      }
-      const gp = view.groundPoint(ev.clientX, ev.clientY);
-      if (gp) {
-        state.player.target = { x: clamp(gp.x, D.STORE.minX, D.STORE.maxX), z: clamp(gp.z, D.STORE.minZ, D.STORE.maxZ) };
-      }
-      return;
+    // click a supermarket product or sign -> open its word card directly
+    for (const g of D.GROCERY) {
+      const sp = view.stationScreenPos(g.x, g.z + OFF, g.signY);
+      if (sp.behind) continue;
+      const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
+      if (dx * dx + dy * dy < 52 * 52) { openGroceryCard(g); return; }
     }
     // tap near a station -> walk to it and open
     for (const st of D.STATIONS) {
@@ -2040,7 +2004,7 @@ window.SCRAP = window.SCRAP || {};
       if (sp.behind) continue;
       const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y;
       if (dx * dx + dy * dy < 70 * 70) {
-        const stand = st.type === 'stall' ? { x: st.x * 0.68, z: st.z } : { x: 0, z: st.z + 2.2 };
+        const stand = st.type === 'stall' ? { x: st.x * 0.68, z: st.z } : { x: st.x, z: st.z + 2.2 };
         state.player.target = stand;
         state.pendingStation = st.id;
         return;
@@ -2048,7 +2012,7 @@ window.SCRAP = window.SCRAP || {};
     }
     const gp = view.groundPoint(ev.clientX, ev.clientY);
     if (gp) {
-      state.player.target = { x: clamp(gp.x, -5.1, 5.1), z: clamp(gp.z, -19.5, 21) };
+      state.player.target = { x: clamp(gp.x, D.STORE.minX, D.STORE.maxX), z: clamp(gp.z, D.STORE.minZ + OFF, 21) };
       state.pendingStation = null;
     }
   });
@@ -2063,31 +2027,26 @@ window.SCRAP = window.SCRAP || {};
   // --- per-frame game logic ---------------------------------------------------------------------
   const SPEED = 4.9;
 
+  // One continuous world: street corridor (north) + supermarket interior (south),
+  // joined by the facade doorway. Everything is checked in world coordinates.
   function blockedAt(x, z) {
     const R = 0.42;
-    for (const c of D.STORE.colliders) {
+    for (const c of WORLD_COLLIDERS) {
       if (x > c.x0 - R && x < c.x1 + R && z > c.z0 - R && z < c.z1 + R) return true;
     }
-    return false;
+    if (z > -24.9) return x < -5.1 || x > 5.1 || z > 21;        // street corridor
+    return x < D.STORE.minX || x > D.STORE.maxX || z < D.STORE.minZ + OFF;  // store interior
   }
-  // move with bounds + (in the supermarket) fixture collision, sliding along edges
-  function moveTo(p, nx, nz, inMarket) {
-    if (inMarket) {
-      nx = clamp(nx, D.STORE.minX, D.STORE.maxX);
-      nz = clamp(nz, D.STORE.minZ, D.STORE.maxZ);
-      if (!blockedAt(nx, nz)) { p.x = nx; p.z = nz; return true; }
-      if (!blockedAt(nx, p.z)) { p.x = nx; return true; }
-      if (!blockedAt(p.x, nz)) { p.z = nz; return true; }
-      return false;
-    }
-    p.x = clamp(nx, -5.1, 5.1);
-    p.z = clamp(nz, -19.5, 21);
-    return true;
+  // move with bounds + fixture collision, sliding along edges
+  function moveTo(p, nx, nz) {
+    if (!blockedAt(nx, nz)) { p.x = nx; p.z = nz; return true; }
+    if (!blockedAt(nx, p.z)) { p.x = nx; return true; }
+    if (!blockedAt(p.x, nz)) { p.z = nz; return true; }
+    return false;
   }
 
   function stepGame(dt) {
     const p = state.player;
-    const inMarket = state.mode === 'explore';
     let mx = 0, mz = 0;
     if (keys['w'] || keys['arrowup']) mz -= 1;
     if (keys['s'] || keys['arrowdown']) mz += 1;
@@ -2099,7 +2058,7 @@ window.SCRAP = window.SCRAP || {};
     if (mx !== 0 || mz !== 0) {
       const len = Math.hypot(mx, mz);
       const dx = mx / len, dz = mz / len;
-      moveTo(p, p.x + dx * SPEED * dt, p.z + dz * SPEED * dt, inMarket);
+      moveTo(p, p.x + dx * SPEED * dt, p.z + dz * SPEED * dt);
       p.yaw = Math.atan2(dx, dz);
       p.target = null; state.pendingStation = null;
       moved = true;
@@ -2109,7 +2068,7 @@ window.SCRAP = window.SCRAP || {};
       if (d < 0.12) { p.target = null; }
       else {
         const step = Math.min(SPEED * dt, d);
-        const ok = moveTo(p, p.x + (dx / d) * step, p.z + (dz / d) * step, inMarket);
+        const ok = moveTo(p, p.x + (dx / d) * step, p.z + (dz / d) * step);
         if (!ok) p.target = null;                       // stuck against a fixture: drop the target
         p.yaw = Math.atan2(dx, dz);
         moved = true;
@@ -2117,28 +2076,33 @@ window.SCRAP = window.SCRAP || {};
     }
     p.moving = moved;
 
-    // proximity
-    if (inMarket) {
-      nearStation = null;
-      nearGrocery = null;
-      let bd = 3.4;
-      for (const g of D.GROCERY) {
-        const d = Math.hypot(g.x - p.x, g.z - p.z);
-        if (d < bd) { bd = d; nearGrocery = g; }
-      }
-    } else {
-      nearGrocery = null;
-      let best = null, bestD = 3.3;
-      for (const st of D.STATIONS) {
-        const d = Math.hypot(st.x - p.x, st.z - p.z);
-        if (d < bestD) { bestD = d; best = st; }
-      }
-      nearStation = best;
-      if (nearStation && state.pendingStation === nearStation.id && !ui.cardOpen()) {
-        state.pendingStation = null;
-        openStation(nearStation);
-      }
+    // proximity: street stations + supermarket words (world coordinates)
+    nearGrocery = null;
+    let bd = 3.4;
+    for (const g of D.GROCERY) {
+      const d = Math.hypot(g.x - p.x, (g.z + OFF) - p.z);
+      if (d < bd) { bd = d; nearGrocery = g; }
     }
+    let best = null, bestD = 3.3;
+    for (const st of D.STATIONS) {
+      const d = Math.hypot(st.x - p.x, st.z - p.z);
+      if (d < bestD) { bestD = d; best = st; }
+    }
+    nearStation = best;
+    if (nearStation && state.pendingStation === nearStation.id && !ui.cardOpen()) {
+      state.pendingStation = null;
+      openStation(nearStation);
+    }
+  }
+
+  // whichever is closer: a supermarket word or a street station
+  function nearestPick() {
+    const p = state.player;
+    const gD = nearGrocery ? Math.hypot(nearGrocery.x - p.x, (nearGrocery.z + OFF) - p.z) : 99;
+    const sD = nearStation ? Math.hypot(nearStation.x - p.x, nearStation.z - p.z) : 99;
+    if (nearGrocery && gD <= sD) return { kind: 'grocery', item: nearGrocery };
+    if (nearStation) return { kind: 'station' };
+    return null;
   }
 
   // --- main loop ------------------------------------------------------------------------------------
@@ -2151,43 +2115,40 @@ window.SCRAP = window.SCRAP || {};
     if (fpsAcc >= 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
     state.time += dt;
 
-    if (state.mode === 'play' || state.mode === 'explore') stepGame(dt);
+    if (state.mode === 'play') stepGame(dt);
 
     const act = state.mode === 'play' ? activeMission() : null;
     const activeStation = state.mode === 'play' && act ? D.stationById(act.station) : null;
     view.frame({
       time: state.time,
-      scene: state.scene,
       player: state.player,
       activeStation,
       doneStations: state.mode === 'play' ? doneStations() : new Set(),
       zoom: state.zoom,
     }, dt);
-    if (sceneChanged) { view.snapCamera(); sceneChanged = false; }
 
-    if (state.mode === 'play' || state.mode === 'explore') {
-      const inMarket = state.mode === 'explore';
+    if (state.mode === 'play') {
       let prompt = '';
       if (!ui.cardOpen()) {
-        if (inMarket) {
-          if (nearGrocery) prompt = `SEE — ${nearGrocery.hanzi} ${D.pinyinOf(nearGrocery)}  [E]`;
-        } else if (nearStation) {
+        const pick = nearestPick();
+        if (pick && pick.kind === 'grocery') {
+          prompt = `SEE — ${pick.item.hanzi} ${D.pinyinOf(pick.item)}  [E]`;
+        } else if (pick && pick.kind === 'station') {
           const info = stationPhrase(nearStation);
           if (info) prompt = (info.review ? 'REVIEW — ' : 'OPEN ORDER — ') + nearStation.label + '  [E]';
         }
       }
       ui.updateHud({
-        mode: state.scene,
         mission: act,
         missionIndex: act ? D.MISSIONS.indexOf(act) : MISSION_COUNT,
         missionCount: MISSION_COUNT,
         stationLabel: act ? D.stationById(act.station).label : '',
-        explore: inMarket ? { found: state.foundGrocery.length, total: D.GROCERY.length } : null,
+        foundGrocery: state.foundGrocery.length,
+        groceryTotal: D.GROCERY.length,
         prompt, fps,
         doneCount: state.done.length,
       });
       ui.drawMinimap({
-        mode: state.scene,
         player: state.player,
         activeStation,
         doneStations: doneStations(),
@@ -2210,7 +2171,6 @@ window.SCRAP = window.SCRAP || {};
   // test hooks
   window.YESHI_DEBUG = () => ({
     mode: state.mode,
-    scene: state.scene,
     player: { x: Math.round(state.player.x * 100) / 100, z: Math.round(state.player.z * 100) / 100 },
     near: nearStation ? nearStation.id : null,
     nearGrocery: nearGrocery ? nearGrocery.id : null,
@@ -2222,19 +2182,18 @@ window.SCRAP = window.SCRAP || {};
     resultsOpen: !ui.resWrap.classList.contains('hidden'),
     phrasebookOpen: !ui.pbWrap.classList.contains('hidden'),
     promptText: (document.querySelector('.prompt') || {}).textContent || '',
+    promptHidden: document.querySelector('.prompt') ? document.querySelector('.prompt').classList.contains('hidden') : true,
     keysDown: Object.keys(keys).filter((k) => keys[k]),
-    target: state.player.target ? { ...state.player.target } : null,
   });
   window.YESHI_TEST = {
     teleport(x, z) { state.player.x = x; state.player.z = z; state.player.target = null; },
     prompt() { api.promptAction(); },
-    explore() { api.explore(); },
-    toggleScene() { api.toggleScene(); },
     groceryScreen(id) {
       const g = D.GROCERY.find((x) => x.id === id);
-      return g ? view.stationScreenPos(g.x, g.z, g.signY) : null;
+      return g ? view.stationScreenPos(g.x, g.z + OFF, g.signY) : null;
     },
     openGrocery(id) { const g = D.GROCERY.find((x) => x.id === id); if (g) openGroceryCard(g); },
+    walkable(x, z) { return !blockedAt(x, z); },
   };
 
   requestAnimationFrame((t) => { last = t; loop(t); });

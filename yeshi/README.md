@@ -58,25 +58,33 @@ Double-click `dist/yeshi.html`. Works offline.
 | 5 | 谢谢 | xièxie | Thank you | lantern stall 灯 |
 | 6 | 再见 | zàijiàn | Goodbye | gate keeper |
 
-## The supermarket (free explore)
+## The supermarket — part of the same street
 
-The title screen's **🏪 SUPERMARKET · EXPLORE** button (or the 🏪 button in
-the HUD, which switches scenes) opens a bright, low-poly supermarket: fruit
-stand, vegetables, drinks fridges, three aisle shelves, freezer and checkout.
-Every sign and product carries hanzi + tone-marked pinyin (超市 chāoshì,
-入口 rùkǒu, 收银台 shōuyíntái, 水果 shuǐguǒ, 苹果 píngguǒ, 香蕉 xiāngjiāo,
-蔬菜 shūcài, 牛奶 niúnǎi, 水 shuǐ, 茶 chá, 方便面 fāngbiànmiàn, 大米 dàmǐ,
-鸡蛋 jīdàn, 面包 miànbāo, 冰淇淋 bīngqílín — 15 words).
+There is no mode switch or button: the supermarket is attached to the **south
+end of the night-market street**. Walk past the lanterns and the gate keeper
+(standing beside the doorway) and step through the glowing **超市 chāoshì**
+storefront — the **入口 rùkǒu** doorway — straight into the store. One
+continuous world, one camera, one minimap.
+
+Inside: a bright, low-poly supermarket — fruit stand, vegetables, drinks
+fridges, three aisle shelves, freezer and checkout. Every sign and product
+carries hanzi + tone-marked pinyin (超市 chāoshì, 入口 rùkǒu, 收银台 shōuyíntái,
+水果 shuǐguǒ, 苹果 píngguǒ, 香蕉 xiāngjiāo, 蔬菜 shūcài, 牛奶 niúnǎi, 水 shuǐ,
+茶 chá, 方便面 fāngbiànmiàn, 大米 dàmǐ, 鸡蛋 jīdàn, 面包 miànbāo, 冰淇淋
+bīngqílín — 15 words).
 
 - **Click any product or sign** → its word card opens: ruby pinyin, English,
   a memory note, the live tone strip (tap a syllable to hear the contour and
   watch the playhead), Hear word, Say it, and a practice quiz. Walking up to
   an item also shows a prompt (E).
-- Finished words turn their minimap dot green ("N / 15 words found"), join the
-  phrasebook under SUPERMARKET WORDS, and persist in localStorage.
-- Movement uses simple AABB collision against the fixtures (you slide along
-  shelves instead of walking through them); the minimap switches to a store
-  floor plan with fixture blocks, word dots and the player arrow.
+- Finished words turn their minimap dot green, join the phrasebook under
+  SUPERMARKET WORDS, and persist in localStorage.
+- Movement uses AABB collision for the whole world: street corridor, the
+  facade either side of the doorway, and every store fixture (you slide along
+  shelves instead of walking through them).
+- The minimap is one map: store floor plan at the top (fixtures, word dots),
+  the facade with its green doorway gap, then the street (stall signs 茶 面 果
+  灯, the gate keeper 客, lantern strings) and the player arrow.
 
 ## Tone audio (why it works offline)
 

@@ -111,22 +111,39 @@ SCRAP.Render = (() => {
       }
     }
 
-    // ================= GATE (paifang) =================
-    const gate = new THREE.Group();
-    gate.position.set(0, 0, -24.5);
-    gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), -4.6, 3.1, 0));
-    gate.add(box(0.7, 6.2, 0.7, lam(0x8a2f24), 4.6, 3.1, 0));
-    gate.add(box(10.6, 0.55, 0.8, lam(0x6e241c), 0, 6.3, 0));
-    gate.add(box(11.4, 0.32, 1.5, lam(0x3a1a14), 0, 6.85, 0));
-    const gs = SCRAP.Data.GATE_SIGNS || [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
-    const signFront = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture(gs[0].ch, '#1a0f0a', '#ffd27a', gs[0].py) }));
-    signFront.position.set(-1.4, 5.15, 0.42);
-    const signFront2 = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshBasicMaterial({ map: signTexture(gs[1].ch, '#1a0f0a', '#ffd27a', gs[1].py) }));
-    signFront2.position.set(1.4, 5.15, 0.42);
-    gate.add(signFront, signFront2);
-    streetRoot.add(gate);
+    // ================= SUPERMARKET STOREFRONT (south end of the street) =================
+    // The store interior (marketRoot) is attached at zOffset; its facade stands at
+    // the end of the street with an open doorway, so you walk straight in.
+    const SF = SCRAP.Data.STORE;
+    const facadeZ = 15.5;                                   // local z in marketRoot
+    const marketRoot = new THREE.Group();
+    marketRoot.position.set(0, 0, SF.zOffset);
+    scene.add(marketRoot);
+    {
+      const wallMat = lam(0xe9e4d8), stripeMat = lam(0x1f8a7a), frame = lam(0x8a8f96);
+      const op = SF.facade.open, w = SF.facade.width;
+      // side panels + header above the opening (local coords, marketRoot)
+      for (const s of [-1, 1]) {
+        const panel = box(w - op, 4.8, 0.5, wallMat, s * (op + (w - op) / 2), 2.4, facadeZ);
+        marketRoot.add(panel);
+        const st = box(w - op, 0.7, 0.56, stripeMat, s * (op + (w - op) / 2), 1.1, facadeZ + 0.02);
+        marketRoot.add(st);
+      }
+      marketRoot.add(box(op * 2, 1.2, 0.5, wallMat, 0, 4.2, facadeZ));          // header
+      marketRoot.add(box(op * 2, 0.35, 0.56, stripeMat, 0, 3.78, facadeZ + 0.02));
+      marketRoot.add(box(0.28, 3.6, 0.4, frame, -op, 1.8, facadeZ));           // door frames
+      marketRoot.add(box(0.28, 3.6, 0.4, frame, op, 1.8, facadeZ));
+      // (the big 超市 sign above the doorway is drawn by the clickable-sign loop)
+      // entrance lanterns hanging beside the doorway
+      for (const s of [-1, 1]) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 8), new THREE.MeshBasicMaterial({ color: s < 0 ? 0xff5a3a : 0xffb347 }));
+        l.scale.set(1, 1.18, 1);
+        l.position.set(s * (op + 1.4), 3.3, facadeZ + 0.45);
+        marketRoot.add(l);
+        marketRoot.add(box(0.16, 0.1, 0.16, lam(0x2a1a10), s * (op + 1.4), 3.72, facadeZ + 0.45));
+        marketRoot.add(box(0.05, 0.28, 0.05, basic(0xffd27a), s * (op + 1.4), 2.8, facadeZ + 0.45));
+      }
+    }
 
     // ================= LANTERNS + LIGHTS =================
     const lanternGeo = new THREE.SphereGeometry(0.34, 10, 8);
@@ -155,8 +172,6 @@ SCRAP.Render = (() => {
         addLantern(x, y - 0.5, z, i % 2 ? 0xff5a3a : 0xffb347, withLight && i === 2);
       }
     }
-    addLantern(-3.4, 5.6, -24.0, 0xff5a3a, true);
-    addLantern(3.4, 5.6, -24.0, 0xffb347, false);
 
     // ================= STALLS =================
     const stations = {};       // id -> { group, ...fx }
@@ -246,22 +261,20 @@ SCRAP.Render = (() => {
       if (st.type === 'stall') buildStall(st, st.x < 0 ? -1 : 1);
     }
 
-    // gate keeper NPC (at the far gate, facing up the street)
+    // gate keeper NPC (beside the supermarket entrance, facing up the street)
     const keeper = makePerson({ coat: 0x8a2f24, hat: 0x3a2414, bag: false });
-    keeper.group.position.set(0, 0, -22.2);
+    const gst = SCRAP.Data.STATIONS.find((s) => s.id === 'gate') || { x: 3.6, z: -21.5 };
+    keeper.group.position.set(gst.x, 0, gst.z);
     keeper.group.rotation.y = 0;
     streetRoot.add(keeper.group);
 
-    // ================= SUPERMARKET (free-explore scene) =================
-    const marketRoot = new THREE.Group();
-    marketRoot.visible = false;
-    scene.add(marketRoot);
+    // ================= SUPERMARKET INTERIOR (attached south of the street) =================
     (function buildMarket() {
       const M = marketRoot;
-      // bright store lighting
-      const l1 = new THREE.PointLight(0xfff1dc, 80, 46, 1.7); l1.position.set(-5, 4.8, 5); M.add(l1);
-      const l2 = new THREE.PointLight(0xfff1dc, 80, 46, 1.7); l2.position.set(6, 4.8, -6); M.add(l2);
-      const sun2 = new THREE.DirectionalLight(0xfff6e6, 1.1); sun2.position.set(8, 24, 10); M.add(sun2);
+      // bright store lighting (point lights with falloff, so the night street stays dark)
+      const l1 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l1.position.set(-6, 4.8, 8); M.add(l1);
+      const l2 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l2.position.set(6, 4.8, 8); M.add(l2);
+      const l3 = new THREE.PointLight(0xfff1dc, 95, 46, 1.6); l3.position.set(0, 4.8, -6); M.add(l3);
 
       // checker-tile floor (one mesh, canvas texture)
       const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
@@ -283,10 +296,8 @@ SCRAP.Render = (() => {
       M.add(box(0.56, 0.7, 31.5, stripe, -13.48, 1.1, 0));
       M.add(box(0.56, 0.7, 31.5, stripe, 13.48, 1.1, 0));
       const pillar = lam(0x8a8f96);
-      // entrance: floor mat + low side bollards (no arch — it would block the follow camera)
+      // entrance: floor mat just inside the facade opening
       M.add(box(4.8, 0.05, 1.0, lam(0x1f8a7a), 0, 0.04, 14.5));
-      M.add(box(0.34, 1.0, 0.34, pillar, -2.9, 0.5, 14.8));
-      M.add(box(0.34, 1.0, 0.34, pillar, 2.9, 0.5, 14.8));
       // ceiling light panels
       for (const [lx, lz] of [[-6, 8], [6, 8], [-6, -2], [6, -2], [-6, -11], [6, -11]]) {
         M.add(box(4.6, 0.12, 1.5, basic(0xfff8e8), lx, 4.7, lz));
@@ -444,12 +455,6 @@ SCRAP.Render = (() => {
     const cam = { x: 0, y: 9, z: 27, zoom: 1, tx: 0, ty: 9, tz: 27 };
     function frame(state, dt) {
       const t = state.time;
-      // switch between the night-market street and the supermarket
-      const isMarket = state.scene === 'market';
-      if (streetRoot.visible === isMarket) {
-        streetRoot.visible = !isMarket;
-        marketRoot.visible = isMarket;
-      }
       // lanterns sway
       for (const l of lanterns) {
         const sw = Math.sin(t * 1.3 + l.phase) * 0.07;

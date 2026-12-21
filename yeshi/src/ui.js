@@ -83,19 +83,15 @@ SCRAP.UI = (() => {
       <div class="title-inner">
         <div class="chip">01&ensp;<i>//</i>&ensp;NIGHT MARKET</div>
         <h1>YÈSHÌ<em>夜市</em></h1>
-        <p class="tag">Learn Mandarin one order at a time.<br>Walk the market, hear the tones, serve six orders.</p>
+        <p class="tag">Learn Mandarin one order at a time.<br>Walk the market, hear the tones, serve six orders — then step into the supermarket.</p>
         <div class="row">
           <button class="big yellow" id="btn-start">START THE EVENING&ensp;›</button>
           <button class="big ghost" id="btn-help">?</button>
-        </div>
-        <div class="row">
-          <button class="big" id="btn-explore">🏪 SUPERMARKET&ensp;·&ensp;EXPLORE</button>
         </div>
         <p class="sub">Sound is synthesized offline · no install · works in one file</p>
       </div>`;
     const startB = title.querySelector('#btn-start');
     startB.onclick = () => api.start(false);
-    title.querySelector('#btn-explore').onclick = () => api.explore();
     title.querySelector('#btn-help').onclick = () => api.help();
 
     // ================= HUD =================
@@ -108,7 +104,6 @@ SCRAP.UI = (() => {
     const fpsL = el('span', 'dim fps', tr, '-- fps');
     const btn = (label, title, fn) => { const b = el('button', 'hbtn', tr, label); b.title = title; b.onclick = fn; return b; };
     const audioB = btn('🔊', 'sound on/off', () => { audioB.textContent = api.mute() ? '🔇' : '🔊'; });
-    const storeB = btn('🏪 SUPERMARKET', 'switch scene: night market / supermarket', () => api.toggleScene());
     btn('📖 PHRASEBOOK', 'learned words', () => api.phrasebook());
     const fsB = btn('⛶', 'fullscreen', () => api.fullscreen());
     fsB.classList.add('hide-mobile');
@@ -121,6 +116,9 @@ SCRAP.UI = (() => {
     // ---- mini map (bottom-left) ----
     const mapWrap = el('div', 'hud panel minimap', hud);
     const mapCv = el('canvas', 'mapcv', mapWrap);
+    // Unified world map: night-market street (bottom) leads into the supermarket
+    // (top, through the 入口 doorway). Stations, word dots, active-order ring,
+    // served/found states and the player arrow all on one map.
     function drawMinimap(info) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = 112, H = 236;
@@ -131,40 +129,64 @@ SCRAP.UI = (() => {
       const c = mapCv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
-      if (info.mode === 'market') { drawMarketMap(c, W, H, info); return; }
-      const padY = 10;
-      const X = (x) => W / 2 + (x / 9.5) * (W / 2 - 12);
-      const Y = (z) => padY + ((z + 27) / 51) * (H - padY * 2);   // top = far gate, bottom = entrance
-      // street strip + curbs
+      const D = SCRAP.Data, OFF = D.STORE.zOffset, FAC = D.STORE.facade;
+      const Z0 = -56, Z1 = 21;                                  // world z range: top = store back wall
+      const X = (x) => W / 2 + (x / 15.5) * (W / 2 - 6);
+      const Y = (z) => 8 + ((z - Z0) / (Z1 - Z0)) * (H - 16);
+
+      // ---- supermarket interior (top) ----
+      c.fillStyle = 'rgba(221,216,203,0.13)';
+      c.strokeStyle = 'rgba(221,216,203,0.6)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.rect(X(-13.5), Y(Z0), X(13.5) - X(-13.5), Y(-25.5) - Y(Z0));
+      c.fill(); c.stroke();
+      // store fixtures
+      c.fillStyle = 'rgba(221,216,203,0.22)';
+      c.strokeStyle = 'rgba(221,216,203,0.45)';
+      c.lineWidth = 1;
+      for (const k of D.STORE.colliders) {
+        const z0 = k.z0 + OFF, z1 = k.z1 + OFF;
+        c.beginPath();
+        c.rect(X(k.x0), Y(z0), X(k.x1) - X(k.x0), Y(z1) - Y(z0));
+        c.fill(); c.stroke();
+      }
+      // facade line with doorway gap
+      c.strokeStyle = 'rgba(221,216,203,0.85)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(X(-8.2), Y(FAC.z)); c.lineTo(X(-FAC.open), Y(FAC.z));
+      c.moveTo(X(FAC.open), Y(FAC.z)); c.lineTo(X(8.2), Y(FAC.z));
+      c.stroke();
+      c.fillStyle = '#5bd68a';
+      c.fillRect(X(-FAC.open), Y(FAC.z) - 1.2, X(FAC.open) - X(-FAC.open), 2.4);
+
+      // ---- street strip (bottom) ----
       c.fillStyle = '#1a2238';
-      c.fillRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
+      c.fillRect(X(-6.4), Y(-25.5), X(6.4) - X(-6.4), Y(21) - Y(-25.5));
       c.strokeStyle = '#2c3550'; c.lineWidth = 1;
-      c.strokeRect(X(-6.4), Y(-25), X(6.4) - X(-6.4), Y(22) - Y(-25));
-      c.strokeStyle = 'rgba(120,140,180,0.35)'; c.lineWidth = 1.5;
-      for (const sx of [-6.4, 6.4]) { c.beginPath(); c.moveTo(X(sx), Y(-25)); c.lineTo(X(sx), Y(22)); c.stroke(); }
+      c.strokeRect(X(-6.4), Y(-25.5), X(6.4) - X(-6.4), Y(21) - Y(-25.5));
+      c.strokeStyle = 'rgba(120,140,180,0.35)'; c.lineWidth = 1.2;
+      for (const sx of [-6.4, 6.4]) { c.beginPath(); c.moveTo(X(sx), Y(-25.5)); c.lineTo(X(sx), Y(21)); c.stroke(); }
       // lantern strings
       for (const z of [14, 4, -6, -16]) {
         c.strokeStyle = 'rgba(255,210,122,0.16)';
         c.beginPath(); c.moveTo(X(-6.2), Y(z)); c.lineTo(X(6.2), Y(z)); c.stroke();
         c.fillStyle = 'rgba(255,180,90,0.55)';
-        c.beginPath(); c.arc(X(0), Y(z), 1.6, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(X(0), Y(z), 1.5, 0, Math.PI * 2); c.fill();
       }
-      // far gate (top)
-      c.fillStyle = '#8a2f24';
-      c.fillRect(X(-4.6) - 3, Y(-24.5) - 4, 6, 8);
-      c.fillRect(X(4.6) - 3, Y(-24.5) - 4, 6, 8);
-      c.fillRect(X(-4.6) - 3, Y(-24.5) - 6, X(4.6) - X(-4.6) + 6, 3);
-      // stations
-      for (const st of SCRAP.Data.STATIONS) {
+
+      // ---- street stations (sign tiles) ----
+      for (const st of D.STATIONS) {
         const px = X(st.x), py = Y(st.z);
         const done = info.doneStations.has(st.id);
         const active = info.activeStation && info.activeStation.id === st.id;
         if (st.type === 'stall') {
           c.fillStyle = done ? 'rgba(91,214,138,0.18)' : 'rgba(255,210,122,0.14)';
           c.strokeStyle = done ? '#5bd68a' : '#ffd27a';
-          c.lineWidth = 1.4;
+          c.lineWidth = 1.3;
+          const s = 8, r = 3;
           c.beginPath();
-          const s = 9, r = 3;
           c.moveTo(px - s + r, py - s);
           c.arcTo(px + s, py - s, px + s, py + s, r);
           c.arcTo(px + s, py + s, px - s, py + s, r);
@@ -173,90 +195,54 @@ SCRAP.UI = (() => {
           c.closePath();
           c.fill(); c.stroke();
           c.fillStyle = done ? '#8df0b4' : '#ffd27a';
-          c.font = 'bold 12px "Microsoft YaHei","PingFang SC","Noto Sans SC",serif';
+          c.font = 'bold 11px "Microsoft YaHei","PingFang SC","Noto Sans SC",serif';
           c.textAlign = 'center'; c.textBaseline = 'middle';
           c.fillText(st.sign, px, py + 0.5);
         } else {
           c.fillStyle = done ? 'rgba(91,214,138,0.2)' : 'rgba(138,47,36,0.55)';
           c.strokeStyle = done ? '#5bd68a' : '#ffb347';
-          c.lineWidth = 1.4;
-          c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill(); c.stroke();
+          c.lineWidth = 1.3;
+          c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
           c.fillStyle = done ? '#8df0b4' : '#ffe2a6';
-          c.font = 'bold 11px "Microsoft YaHei","PingFang SC",serif';
+          c.font = 'bold 10px "Microsoft YaHei","PingFang SC",serif';
           c.textAlign = 'center'; c.textBaseline = 'middle';
           c.fillText(st.sign, px, py + 0.5);
         }
         if (active) {
-          const pulse = 1.5 + Math.sin((info.time || 0) * 4) * 1.5;
+          const pulse = 1.2 + Math.sin((info.time || 0) * 4) * 1.3;
           c.strokeStyle = 'rgba(255,210,122,0.95)';
           c.lineWidth = 1.8;
-          c.beginPath(); c.arc(px, py, 12 + pulse, 0, Math.PI * 2); c.stroke();
+          c.beginPath(); c.arc(px, py, 11 + pulse, 0, Math.PI * 2); c.stroke();
           c.fillStyle = '#ffd27a';
-          c.beginPath(); c.arc(px, py - 17, 2.6, 0, Math.PI * 2); c.fill();
+          c.beginPath(); c.arc(px, py - 16, 2.4, 0, Math.PI * 2); c.fill();
         }
       }
-      // player arrow
+
+      // ---- supermarket word dots ----
+      const found = info.foundGrocery || new Set();
+      for (const g of D.GROCERY) {
+        const px = X(g.x), py = Y(g.z + OFF);
+        const ok = found.has(g.id);
+        c.fillStyle = ok ? '#5bd68a' : '#ffd27a';
+        c.beginPath(); c.arc(px, py, ok ? 2.6 : 2.1, 0, Math.PI * 2); c.fill();
+        if (ok) { c.strokeStyle = 'rgba(91,214,138,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(px, py, 4.6, 0, Math.PI * 2); c.stroke(); }
+      }
+
+      // ---- player arrow ----
       const px = X(info.player.x), py = Y(info.player.z);
       c.fillStyle = 'rgba(245,200,75,0.25)';
-      c.beginPath(); c.arc(px, py, 9, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.fill();
       c.save();
       c.translate(px, py);
       c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
       c.fillStyle = '#f5c84b';
       c.strokeStyle = '#1a1408'; c.lineWidth = 1;
       c.beginPath();
-      c.moveTo(0, -7.5); c.lineTo(5.2, 5.5); c.lineTo(0, 2.8); c.lineTo(-5.2, 5.5);
+      c.moveTo(0, -6.5); c.lineTo(4.6, 5); c.lineTo(0, 2.5); c.lineTo(-4.6, 5);
       c.closePath(); c.fill(); c.stroke();
       c.restore();
     }
 
-    // supermarket map: store outline, fixtures, word dots (found = green), player arrow
-    function drawMarketMap(c, W, H, info) {
-      const S = SCRAP.Data.STORE;
-      const X = (x) => W / 2 + (x / 14.5) * (W / 2 - 8);
-      const Y = (z) => 8 + ((z + 15.5) / 31.5) * (H - 16);
-      // store floor
-      c.fillStyle = 'rgba(221,216,203,0.13)';
-      c.strokeStyle = 'rgba(221,216,203,0.6)';
-      c.lineWidth = 1.2;
-      c.beginPath();
-      c.rect(X(-13.5), Y(-15.5), X(13.5) - X(-13.5), Y(15) - Y(-15.5));
-      c.fill(); c.stroke();
-      // fixtures
-      c.fillStyle = 'rgba(221,216,203,0.22)';
-      c.strokeStyle = 'rgba(221,216,203,0.45)';
-      c.lineWidth = 1;
-      for (const k of S.colliders) {
-        c.beginPath();
-        c.rect(X(k.x0), Y(k.z0), X(k.x1) - X(k.x0), Y(k.z1) - Y(k.z0));
-        c.fill(); c.stroke();
-      }
-      // entrance gap mark
-      c.fillStyle = '#5bd68a';
-      c.fillRect(X(-2.3), Y(15) - 1.5, X(2.3) - X(-2.3), 3);
-      // word dots
-      const found = info.foundGrocery || new Set();
-      for (const g of SCRAP.Data.GROCERY) {
-        const px = X(g.x), py = Y(g.z);
-        const ok = found.has(g.id);
-        c.fillStyle = ok ? '#5bd68a' : '#ffd27a';
-        c.beginPath(); c.arc(px, py, ok ? 3.2 : 2.6, 0, Math.PI * 2); c.fill();
-        if (ok) { c.strokeStyle = 'rgba(91,214,138,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(px, py, 5.2, 0, Math.PI * 2); c.stroke(); }
-      }
-      // player arrow
-      const px = X(info.player.x), py = Y(info.player.z);
-      c.fillStyle = 'rgba(245,200,75,0.25)';
-      c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill();
-      c.save();
-      c.translate(px, py);
-      c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
-      c.fillStyle = '#f5c84b';
-      c.strokeStyle = '#1a1408'; c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(0, -7); c.lineTo(4.8, 5); c.lineTo(0, 2.6); c.lineTo(-4.8, 5);
-      c.closePath(); c.fill(); c.stroke();
-      c.restore();
-    }
     const cardWrap = el('div', 'modal hidden', root);
     const cardEl = el('div', 'panel card', cardWrap);
     let card = null;
@@ -691,24 +677,14 @@ SCRAP.UI = (() => {
     // ================= HUD updates =================
     function updateHud(info) {
       // info: { mission, missionIndex, missionCount, stationLabel, prompt, fps, doneCount }
-      if (info.explore) {
-        missionL.innerHTML = `<small>SUPERMARKET · FREE EXPLORE</small><b>Click any product or sign — see the word, hear the tones</b>`;
-        dotsL.innerHTML = `<span class="dim">${info.explore.found} / ${info.explore.total} words found</span>`;
-      } else if (info.mission) {
+      if (info.mission) {
         missionL.innerHTML = `<small>ORDER ${info.missionIndex + 1} / ${info.missionCount} · ${info.stationLabel}</small><b>${info.mission.task}</b>`;
-        let dots = '';
-        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
-        dotsL.innerHTML = dots;
       } else {
-        missionL.innerHTML = `<small>ALL ORDERS SERVED</small><b>The market is yours — revisit any stall to review</b>`;
-        let dots = '';
-        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
-        dotsL.innerHTML = dots;
+        missionL.innerHTML = `<small>ALL ORDERS SERVED · FREE EXPLORE</small><b>Stalls to review, supermarket words to find (${info.foundGrocery || 0} / ${info.groceryTotal || 15})</b>`;
       }
-      storeB.textContent = info.mode === 'market' ? '🏮 NIGHT MARKET' : '🏪 SUPERMARKET';
-      hint.textContent = info.mode === 'market'
-        ? 'WASD / arrows or tap to walk · click a product or sign to see the word'
-        : 'WASD / arrows or tap the street to walk · walk up to a lit stall';
+      let dots = '';
+      for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
+      dotsL.innerHTML = dots;
       fpsL.textContent = info.fps + ' fps';
       if (info.prompt) { promptB.textContent = info.prompt; promptB.classList.remove('hidden'); }
       else promptB.classList.add('hidden');
