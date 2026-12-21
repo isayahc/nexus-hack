@@ -1,0 +1,128 @@
+{
+ "hello": {
+  "text": "你好",
+  "file": "hello.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "tea": {
+  "text": "一杯茶",
+  "file": "tea.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "noodles": {
+  "text": "一碗面",
+  "file": "noodles.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "price": {
+  "text": "多少钱",
+  "file": "price.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "thanks": {
+  "text": "谢谢",
+  "file": "thanks.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "bye": {
+  "text": "再见",
+  "file": "bye.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-store": {
+  "text": "超市",
+  "file": "g-store.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-entrance": {
+  "text": "入口",
+  "file": "g-entrance.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-checkout": {
+  "text": "收银台",
+  "file": "g-checkout.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-fruit": {
+  "text": "水果",
+  "file": "g-fruit.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-apple": {
+  "text": "苹果",
+  "file": "g-apple.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-banana": {
+  "text": "香蕉",
+  "file": "g-banana.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-veg": {
+  "text": "蔬菜",
+  "file": "g-veg.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-milk": {
+  "text": "牛奶",
+  "file": "g-milk.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-water": {
+  "text": "水",
+  "file": "g-water.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-tea": {
+  "text": "茶",
+  "file": "g-tea.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-noodles": {
+  "text": "方便面",
+  "file": "g-noodles.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-rice": {
+  "text": "大米",
+  "file": "g-rice.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-eggs": {
+  "text": "鸡蛋",
+  "file": "g-eggs.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-bread": {
+  "text": "面包",
+  "file": "g-bread.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ },
+ "g-icecream": {
+  "text": "冰淇淋",
+  "file": "g-icecream.mp3",
+  "bytes": 11232,
+  "voice": "zh-CN-XiaoxiaoNeural"
+ }
+}

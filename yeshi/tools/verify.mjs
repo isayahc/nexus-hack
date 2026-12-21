@@ -1,6 +1,6 @@
 // Headless verification for YÈSHÌ 夜市 — data integrity + tone/quiz logic.
 // Run: node tools/verify.mjs
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname as _unused, dirname, join } from 'node:path';
 import vm from 'node:vm';
@@ -121,6 +121,28 @@ console.log('\nSpeech matching');
   check('accepts longer recognized sentence', D.speechMatches('谢谢', '谢谢你'));
   check('rejects different words', !D.speechMatches('一杯茶', '一碗面'));
   check('empty input is not a match', !D.speechMatches('你好', ''));
+}
+
+console.log('\nRecorded voice clips');
+{
+  const dir = join(here, '..', 'assets', 'voice');
+  const manifestPath = join(dir, 'manifest.json');
+  check('voice manifest exists', existsSync(manifestPath));
+  if (existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const ids = [...D.PHRASES.map((p) => p.id), ...D.GROCERY.map((g) => g.id)];
+    check('a clip exists for every phrase and supermarket word', ids.every((id) => manifest[id] && existsSync(join(dir, id + '.mp3'))), ids.length + ' clips');
+    check('no orphan clips in the manifest', Object.keys(manifest).every((id) => ids.includes(id)));
+    check('clips are non-trivial size', ids.every((id) => manifest[id].bytes > 1000), 'min ' + Math.min(...ids.map((id) => manifest[id].bytes)) + ' bytes');
+    check('manifest text matches the hanzi in data.js',
+      D.PHRASES.every((p) => manifest[p.id] && manifest[p.id].text === p.hanzi) &&
+      D.GROCERY.every((g) => manifest[g.id] && manifest[g.id].text === g.hanzi));
+    const dist = join(here, '..', 'dist', 'yeshi.html');
+    if (existsSync(dist)) {
+      const html = readFileSync(dist, 'utf8');
+      check('built HTML embeds the voice clips (offline)', ids.every((id) => html.includes('"' + id + '":"data:audio/mpeg;base64,')));
+    }
+  }
 }
 
 console.log('\n' + (failures ? `${failures} FAILURE(S)` : 'all checks passed'));

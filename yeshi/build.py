@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SRC = ROOT / "src"
 VENDOR = ROOT / "vendor"
+VOICE = ROOT / "assets" / "voice"
 OUT = ROOT / "dist" / "yeshi.html"
 
 # order matters: data -> audio -> render -> ui -> main
@@ -26,6 +27,20 @@ GAME_FILES = [
     "ui.js",
     "main.js",
 ]
+
+
+def inline_voice() -> str:
+    """Embed the recorded pronunciation clips (assets/voice/*.mp3) as base64
+    data URLs on SCRAP.VOICE so the single HTML plays them offline."""
+    clips = sorted(VOICE.glob("*.mp3")) if VOICE.exists() else []
+    if not clips:
+        print("warning: no voice clips in assets/voice — run tools/gen_voice.py")
+        return "window.SCRAP = window.SCRAP || {}; window.SCRAP.VOICE = {};"
+    parts = []
+    for mp3 in clips:
+        b64 = base64.b64encode(mp3.read_bytes()).decode("ascii")
+        parts.append(f'"{mp3.stem}":"data:audio/mpeg;base64,{b64}"')
+    return "window.SCRAP = window.SCRAP || {}; window.SCRAP.VOICE = {" + ",".join(parts) + "};"
 
 
 def strip_three_exports(code: str) -> str:
@@ -112,7 +127,7 @@ def main() -> None:
     css = (SRC / "style.css").read_text(encoding="utf-8")
     game = "\n;\n".join((SRC / f).read_text(encoding="utf-8") for f in GAME_FILES)
     # one shared scope for all game files, isolated from three.js internals
-    game = "(() => {\n" + game + "\n})();"
+    game = "(() => {\n" + inline_voice() + "\n" + game + "\n})();"
 
     html = template
     html = html.replace("/*__CSS__*/", lambda_maybe(css))

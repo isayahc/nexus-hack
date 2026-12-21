@@ -388,11 +388,63 @@ SCRAP.UI = (() => {
       miniAnim = requestAnimationFrame(tick);
     }
 
+    // Schedule for the recorded voice: spread syllables across the clip's
+    // duration proportionally to their tone lengths, so the playhead sweeps
+    // the strip in sync with the human voice.
+    function voiceSchedule(phrase, durMs) {
+      const ws = phrase.syllables.map((s) => (D.TONES[s.tone] || { dur: 0.45 }).dur);
+      const total = ws.reduce((a, b) => a + b, 0) || 1;
+      let cum = 0;
+      return ws.map((w, i) => {
+        const e = { i, t0: (cum / total) * durMs, dur: (w / total) * durMs };
+        cum += w;
+        return e;
+      });
+    }
+
+    function startAudioLive(canvas, phrase, el) {
+      stopLive();
+      const estMs = phrase.syllables.reduce((a, s) => a + ((D.TONES[s.tone] || { dur: 0.45 }).dur * 0.42 + 0.2), 0) * 1000;
+      const tick = () => {
+        if (!canvas.isConnected || cardEl.querySelector('.strip') !== canvas) { liveAnim = null; return; }
+        const durMs = (isFinite(el.duration) && el.duration > 0) ? el.duration * 1000 : estMs;
+        const sched = voiceSchedule(phrase, durMs);
+        const eMs = el.currentTime * 1000;
+        drawStrip(canvas, phrase, sched, eMs);
+        const cur = sched.find((e) => eMs >= e.t0 && eMs < e.t0 + e.dur);
+        cardEl.querySelectorAll('.syl').forEach((ch, i) => ch.classList.toggle('playing', !!cur && cur.i === i));
+        if (!el.ended && !el.paused) liveAnim = requestAnimationFrame(tick);
+        else { liveAnim = null; drawStrip(canvas, phrase, sched, 1e9); }
+      };
+      liveAnim = requestAnimationFrame(tick);
+    }
+
+    // Play the recorded word: drives the live strip from the audio clock.
+    // Fallbacks (no clip): device Mandarin voice → synthesized tone contours.
+    function playWord(p) {
+      const el = A.hasVoice(p.id) ? A.playVoice(p.id) : null;
+      if (el) {
+        card.pendingPlay = { kind: 'audio', el };
+        renderLearn();
+        return;
+      }
+      card.pendingPlay = { kind: 'all' };
+      if (A.speak(p.hanzi)) card.timings = null;         // device voice: approximate sweep
+      else card.timings = A.playPhrase(p.syllables);     // synthesized tones: exact timings
+      renderLearn();
+    }
+
     // Attach the strip for the current card view: animate if a playback was
     // requested (card.pendingPlay), otherwise draw it idle.
     function mountStrip() {
       const canvas = cardEl.querySelector('.strip');
       if (!canvas || !card) return;
+      if (card.pendingPlay && card.pendingPlay.kind === 'audio') {
+        const el = card.pendingPlay.el;
+        card.pendingPlay = null;
+        startAudioLive(canvas, card.phrase, el);
+        return;
+      }
       let sched = [];
       if (card.pendingPlay) {
         sched = buildSchedule(card.phrase, card.pendingPlay, card.timings || null);
@@ -407,7 +459,7 @@ SCRAP.UI = (() => {
       const idx = card.selIdx || 0;
       const s = p.syllables[idx];
       const T = D.TONES[s.tone];
-      const voiceNote = A.hasDeviceVoice() ? 'device voice' : 'device voice unavailable — plays tones';
+      const voiceNote = A.hasVoice(p.id) ? 'recorded voice' : (A.hasDeviceVoice() ? 'device voice' : 'device voice unavailable — plays tones');
       cardEl.innerHTML = `
         <button class="x" id="card-x" title="close">✕</button>
         <div class="chip">${card.label}</div>
@@ -426,7 +478,7 @@ SCRAP.UI = (() => {
           <button class="big yellow" id="card-practice">${card.practiceText || (card.review ? 'PRACTICE THIS WORD ›' : 'PRACTICE THIS ORDER ›')}</button>
           <button class="hbtn" id="card-skip">later</button>
         </div>
-        <p class="fine">Tone audio is synthesized on this device (offline) — the dot rides each pitch contour as it plays. ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}${A.recognitionAvailable() && location.protocol === 'file:' ? ' Local file: browsers can\'t remember microphone permission for file:// pages, so they ask each time — opened from a web address it asks only once.' : ''}</p>`;
+        <p class="fine">🔊 Hear word plays a recorded Mandarin voice embedded in this file (offline), and the dot sweeps the tone strip with it. Tone contours are synthesized on this device. ${A.hasDeviceVoice() ? 'The device voice is your browser\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}${A.recognitionAvailable() && location.protocol === 'file:' ? ' Local file: browsers can\'t remember microphone permission for file:// pages, so they ask each time — opened from a web address it asks only once.' : ''}</p>`;
       mountStrip();
       cardEl.querySelector('#card-x').onclick = () => closeCard();
       cardEl.querySelector('#card-skip').onclick = () => closeCard();
@@ -439,12 +491,7 @@ SCRAP.UI = (() => {
           renderLearn();
         };
       });
-      cardEl.querySelector('#card-voice').onclick = () => {
-        card.pendingPlay = { kind: 'all' };
-        if (A.speak(p.hanzi)) card.timings = null;         // device voice: approximate sweep
-        else card.timings = A.playPhrase(p.syllables);     // synthesized tones: exact timings
-        renderLearn();
-      };
+      cardEl.querySelector('#card-voice').onclick = () => playWord(p);
       const micB = cardEl.querySelector('#card-mic');
       if (micB) micB.onclick = () => startMic();
       cardEl.querySelector('#card-practice').onclick = () => startQuiz();
@@ -605,11 +652,14 @@ SCRAP.UI = (() => {
       card = { phrase: opts.phrase, station: opts.station, review: !!opts.review, label: opts.label, selIdx: 0, view: 'learn',
                backText: opts.backText, practiceText: opts.practiceText };
       cardWrap.classList.remove('hidden');
+      // opening a word plays its recorded pronunciation automatically (the
+      // open click is a user gesture, so the audio is allowed to start)
+      if (A.hasVoice(opts.phrase.id)) card.pendingPlay = { kind: 'audio', el: A.playVoice(opts.phrase.id) };
       renderLearn();
     }
     function closeCard() {
       if (card && card._stopMic) { try { card._stopMic(); } catch (e) {} }
-      stopLive(); stopMini();
+      stopLive(); stopMini(); A.stopVoice();
       card = null;
       cardWrap.classList.add('hidden');
     }
@@ -651,7 +701,7 @@ SCRAP.UI = (() => {
         b.onclick = () => {
           const p = pbList.find((x) => x.id === b.dataset.ph);
           if (!p) return;
-          if (!A.speak(p.hanzi)) A.playPhrase(p.syllables);
+          if (!A.playVoice(p.id) && !A.speak(p.hanzi)) A.playPhrase(p.syllables);
         };
       });
     }

@@ -50,8 +50,9 @@ the street; tap a stall to walk-and-open) and open the order (**E**).
 **The phrase card** shows the big hanzi with tone-marked pinyin in ruby above
 each character, clickable syllable chips coloured by tone, and a **live tone
 strip**: tap a syllable and a playhead dot rides its pitch curve in real time
-as the synthesized contour plays. **🔊 Hear word** sweeps the whole phrase
-(chips light up syllable by syllable). **PRACTICE THIS ORDER** runs the tone
+as the synthesized contour plays. Opening a card — or pressing **🔊 Hear word**
+— plays a **recorded Mandarin voice** embedded in the file (offline) and the
+playhead sweeps the syllables in sync with the audio. **PRACTICE THIS ORDER** runs the tone
 quiz (*which tone is «bēi»?* — each tone button draws and plays its contour)
 then a meaning quiz. Serving an order lights the stall, adds the phrase to the
 phrasebook and saves progress.
@@ -76,18 +77,27 @@ Click any product or sign → the same word card (translation, note, live tone
 strip, Hear word, Say it, practice). Finished words turn green on the
 minimap, join the phrasebook under **SUPERMARKET WORDS**, and persist.
 
-### How the tone audio works offline
+### How the audio works offline
 
-`yeshi/src/data.js` stores each tone as Chao pitch-contour points (1st ˉ flat,
-2nd ˊ rising, 3rd ˇ dipping, 4th ˋ falling, neutral light). `yeshi/src/audio.js`
-synthesizes each contour with two oscillators through a low-pass filter using
-`setValueCurveAtTime`, and returns the timing of each syllable so the UI can
-sync the live playhead dot to the sound. The same points are drawn as the
-curves on the phrase card strip and the quiz buttons. **No voice files are
-embedded; nothing is downloaded.**
+**Recorded voice** — `yeshi/assets/voice/` holds one short clip per phrase and
+supermarket word (21 clips), generated at build time with
+`python tools/gen_voice.py` using Edge's neural Mandarin voice
+`zh-CN-XiaoxiaoNeural` (rate −12%). `yeshi/build.py` embeds every clip as a
+base64 data URL, so the single HTML speaks natural Mandarin with no network
+and no device voices. The live strip sweeps the syllables driven by the audio
+element's own `currentTime`, so the playhead matches the voice.
+
+**Tone contours** — `yeshi/src/data.js` stores each tone as Chao pitch-contour
+points (1st ˉ flat, 2nd ˊ rising, 3rd ˇ dipping, 4th ˋ falling, neutral light).
+`yeshi/src/audio.js` synthesizes each contour with two oscillators through a
+low-pass filter using `setValueCurveAtTime`, and returns the timing of each
+syllable so the UI can sync the live playhead dot to the sound. The same
+points are drawn as the curves on the phrase card strip and the quiz buttons.
+Tapping a syllable chip plays its synthesized contour (the tone-shape cue);
+the recorded voice plays whole words.
 
 Optional browser features are used only when present and are labelled in the
-UI: `speechSynthesis` for the word voice, `SpeechRecognition` for 🎤 Say it
+UI: `speechSynthesis` (device voice fallback), `SpeechRecognition` for 🎤 Say it
 (may use an online service; needs microphone permission).
 
 ---
@@ -136,6 +146,8 @@ Prints ~30 checks, all passing. What they cover:
 - **Quiz options** — 3 unique meaning choices including the answer,
   deterministic for a seed.
 - **Speech matching** — normalizes punctuation, tolerates longer utterances.
+- **Voice clips** — one clip per phrase and supermarket word (21), manifest
+  text matches the hanzi, and the built HTML embeds every clip as base64.
 
 ### 2. Browser checks (performed during the build)
 
@@ -172,7 +184,10 @@ yeshi/                     ← the buildathon project (YÈSHÌ 夜市)
   dist/yeshi.html          the standalone game (download & open)
   src/data.js              phrases, syllables/tones, stations, missions,
                            supermarket words, store layout + colliders
-  src/audio.js             tone-contour synthesis, UI sounds, optional voice/mic
+  src/audio.js             tone-contour synthesis, recorded-voice playback,
+                           UI sounds, optional voice/mic
+  assets/voice/            21 recorded pronunciation clips (mp3) + manifest
+  tools/gen_voice.py       regenerates the clips (build-time; pip install edge-tts)
   src/render.js            three.js night market + supermarket (one world)
   src/ui.js                title, HUD, phrase card (learn/quiz/done), live tone
                            strip, phrasebook, results, minimap
@@ -191,9 +206,10 @@ show-me/                   other buildathon-week experiment (traffic question �
 
 ## Assumptions & limitations
 
-- **Tone audio is a pitch-contour cue, not a human voice.** It teaches the
-  *shape* of each tone faithfully; real pronunciation comes from the optional
-  device voice or the learner's own practice.
+- **Tone contours are a pitch-shape cue; the recorded voice is the model
+  pronunciation.** The clips are neural TTS (Edge zh-CN-XiaoxiaoNeural), clear
+  and natural, not a studio recording; contours remain synthesized and teach
+  the *shape* of each tone.
 - One day: six orders on the street, fifteen words in the supermarket. The
   data is plain objects, so more days/phrases are a data edit.
 - The question/word set is fixed; there is no free-text "ask anything" mode.

@@ -111,6 +111,32 @@
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f, 0.3, 'triangle', 0.08), i * 110));
   }
 
+  // ---- recorded pronunciation clips (embedded base64 mp3, fully offline) -----------
+  let currentVoice = null;
+  function voiceSrc(id) {
+    return (SM.VOICE && SM.VOICE[id]) || null;
+  }
+  function hasVoice(id) { return !!voiceSrc(id); }
+  function stopVoice() {
+    if (currentVoice) {
+      try { currentVoice.pause(); currentVoice.currentTime = 0; } catch (e) { /* ignore */ }
+      currentVoice = null;
+    }
+  }
+  // Start the recorded Mandarin pronunciation for `id`. Returns the Audio
+  // element (caller can sync a playhead to its currentTime/duration) or null.
+  function playVoice(id) {
+    const src = voiceSrc(id);
+    if (!src) return null;
+    stopVoice();
+    const a = new Audio(src);
+    a.preload = 'auto';
+    a.muted = muted;
+    currentVoice = a;
+    try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* autoplay policy */ }
+    return a;
+  }
+
   // ---- optional: device voice (speechSynthesis) -----------------------------------
   function zhVoice() {
     if (!('speechSynthesis' in window)) return null;
@@ -185,11 +211,16 @@
     return () => { try { rec.abort(); } catch (e) {} };
   }
 
-  function toggleMute() { muted = !muted; return muted; }
+  function toggleMute() {
+    muted = !muted;
+    if (currentVoice) currentVoice.muted = muted;
+    return muted;
+  }
   function isMuted() { return muted; }
 
   SM.Audio = {
     playTone, playPhrase, phraseTimings, correct, wrong, ui, fanfare,
+    hasVoice, playVoice, stopVoice,
     hasDeviceVoice, speak, recognitionAvailable, micPermission, listen,
     toggleMute, isMuted, hz,
   };
