@@ -48,9 +48,11 @@ SCRAP.Render = (() => {
     const armL = box(0.2, 0.6, 0.24, coat, -0.5, 1.02, 0);
     const armR = box(0.2, 0.6, 0.24, coat, 0.5, 1.02, 0);
     const head = box(0.46, 0.44, 0.44, skin, 0, 1.66, 0);
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.34, 8), lam(opts.hat || 0xd9b36a));
-    hat.position.y = 2.02;
-    g.add(legL, legR, body, armL, armR, head, hat);
+    // plain hair (no conical hat)
+    const hairMat = lam(opts.hair || 0x2a1f18);
+    const hair = box(0.5, 0.16, 0.5, hairMat, 0, 1.9, -0.02);
+    const fringe = box(0.5, 0.1, 0.08, hairMat, 0, 1.81, 0.2);
+    g.add(legL, legR, body, armL, armR, head, hair, fringe);
     if (opts.bag) g.add(box(0.5, 0.44, 0.2, lam(0x7a4a2a), 0, 1.0, -0.34));
     return { group: g, legL, legR, armL, armR, body, head };
   }
@@ -200,7 +202,7 @@ SCRAP.Render = (() => {
       const fx = { group: g, kind: st.id, steam: [] };
       const vendor = makePerson({
         coat: st.id === 'tea' ? 0x1f6e63 : st.id === 'noodle' ? 0xb03a2a : st.id === 'fruit' ? 0xc98a1e : 0x8a2f5a,
-        hat: 0x2a1a10,
+        hair: 0x241a14,
       });
       vendor.group.position.set(0, 0.1, -0.55);
       vendor.group.rotation.y = Math.PI;
@@ -262,7 +264,7 @@ SCRAP.Render = (() => {
     }
 
     // gate keeper NPC (beside the supermarket entrance, facing up the street)
-    const keeper = makePerson({ coat: 0x8a2f24, hat: 0x3a2414, bag: false });
+    const keeper = makePerson({ coat: 0x8a2f24, hair: 0x2a1f18, bag: false });
     const gst = SCRAP.Data.STATIONS.find((s) => s.id === 'gate') || { x: 3.6, z: -21.5 };
     keeper.group.position.set(gst.x, 0, gst.z);
     keeper.group.rotation.y = 0;
@@ -409,7 +411,7 @@ SCRAP.Render = (() => {
     })();
 
     // ================= PLAYER =================
-    const player = makePerson({ coat: 0xf5c84b, pants: 0x2a3140, hat: 0xd9b36a, bag: true });
+    const player = makePerson({ coat: 0xf5c84b, pants: 0x2a3140, hair: 0x2a1f18, bag: true });
     scene.add(player.group);
 
     // mission marker (floating gold diamond)
