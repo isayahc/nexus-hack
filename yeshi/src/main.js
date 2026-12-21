@@ -402,6 +402,7 @@ window.SCRAP = window.SCRAP || {};
     },
     openGrocery(id) { const g = D.GROCERY.find((x) => x.id === id); if (g) openGroceryCard(g); },
     walkable(x, z) { return !blockedAt(x, z); },
+    micHeard(alts) { ui._micHeard(alts); },
   };
 
   requestAnimationFrame((t) => { last = t; loop(t); });

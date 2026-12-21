@@ -478,7 +478,7 @@ SCRAP.UI = (() => {
           <button class="big yellow" id="card-practice">${card.practiceText || (card.review ? 'PRACTICE THIS WORD ›' : 'PRACTICE THIS ORDER ›')}</button>
           <button class="hbtn" id="card-skip">later</button>
         </div>
-        <p class="fine">🔊 Hear word plays a recorded Mandarin voice embedded in this file (offline), and the dot sweeps the tone strip with it. Tone contours are synthesized on this device. ${A.hasDeviceVoice() ? 'The device voice is your browser\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}${A.recognitionAvailable() && location.protocol === 'file:' ? ' Local file: browsers can\'t remember microphone permission for file:// pages, so they ask each time — opened from a web address it asks only once.' : ''}</p>`;
+        <p class="fine">🔊 Hear word plays a recorded Mandarin voice embedded in this file (offline), and the dot sweeps the tone strip with it. Tone contours are synthesized on this device. Say the word correctly with 🎤 Say it and you move on automatically. ${A.hasDeviceVoice() ? 'The device voice is your browser\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}${A.recognitionAvailable() && location.protocol === 'file:' ? ' Local file: browsers can\'t remember microphone permission for file:// pages, so they ask each time — opened from a web address it asks only once.' : ''}</p>`;
       mountStrip();
       cardEl.querySelector('#card-x').onclick = () => closeCard();
       cardEl.querySelector('#card-skip').onclick = () => closeCard();
@@ -497,6 +497,36 @@ SCRAP.UI = (() => {
       cardEl.querySelector('#card-practice').onclick = () => startQuiz();
     }
 
+    // Speech-recognition result handler for the current card (also a test hook).
+    // Correct pronunciation completes the card: the order is served / the word
+    // is found and the game advances automatically after a short confirmation.
+    function onMicAlts(alts) {
+      if (!card) return;
+      const row = cardEl.querySelector('#card-microw');
+      const micB = cardEl.querySelector('#card-mic');
+      const ok = alts.some((t) => D.speechMatches(card.phrase.hanzi, t));
+      if (ok) {
+        A.correct();
+        const c = card;
+        if (c._advancing) return;
+        c._advancing = true;
+        const next = c.review
+          ? (D.GROCERY.some((g) => g.id === c.phrase.id) ? 'Adding it to your phrasebook…' : 'Nice!')
+          : 'Serving your order…';
+        if (row) row.innerHTML = `<span class="good">✓ heard “${alts[0]}” — ${next}</span>`;
+        if (micB) micB.disabled = true;
+        setTimeout(() => {
+          if (card !== c) return;                        // card closed or replaced meanwhile
+          closeCard();
+          api.orderComplete(c.phrase, c.station, c.review);
+        }, 1000);
+      } else {
+        A.wrong();
+        if (row) row.innerHTML = `<span class="bad">heard “${alts[0] || '…'}” — try once more, or press PRACTICE THIS ${card.review ? 'WORD' : 'ORDER'}.</span>`;
+        if (micB) micB.disabled = false;
+      }
+    }
+
     const MIC_ERR = {
       'not-allowed': 'Microphone permission was blocked — allow the mic for this page (lock icon in the address bar), then press Say it again.',
       'service-not-allowed': 'Speech recognition is not allowed in this browser right now.',
@@ -511,16 +541,10 @@ SCRAP.UI = (() => {
       const micB = cardEl.querySelector('#card-mic');
       if (!row || !micB) return;
       row.classList.remove('hidden');
-      row.innerHTML = '<span class="dim">Listening… say it in Mandarin</span>';
+      row.innerHTML = '<span class="dim">Listening… say it in Mandarin — a correct pronunciation moves you on</span>';
       micB.disabled = true;
       card._stopMic = A.listen({
-        onResult(alts) {
-          const ok = alts.some((t) => D.speechMatches(card.phrase.hanzi, t));
-          row.innerHTML = ok
-            ? `<span class="good">✓ heard “${alts[0]}” — nice!</span>`
-            : `<span class="bad">heard “${alts[0] || '…'}” — try once more, or tap a syllable to hear its tone.</span>`;
-          if (ok) A.correct(); else A.wrong();
-        },
+        onResult(alts) { onMicAlts(alts); },
         onError(err) {
           const msg = MIC_ERR[err];
           if (msg !== undefined) {
@@ -529,7 +553,7 @@ SCRAP.UI = (() => {
             row.innerHTML = `<span class="dim">Microphone unavailable (${err}). The tone buttons still work offline.</span>`;
           }
         },
-        onEnd() { micB.disabled = false; },
+        onEnd() { if (card && !card._advancing) micB.disabled = false; },
       });
     }
 
@@ -740,7 +764,7 @@ SCRAP.UI = (() => {
         <tr><td>Walk</td><td>WASD / arrow keys, or tap the street</td></tr>
         <tr><td>Order</td><td>a gold marker floats over the next stall — walk up and open the order (E or the button)</td></tr>
         <tr><td>Tones</td><td>each syllable has a colour and a pitch contour: 1st ˉ flat · 2nd ˊ rising · 3rd ˇ dipping · 4th ˋ falling · neutral · light</td></tr>
-        <tr><td>Practice</td><td>hear each syllable, then match its tone and meaning</td></tr>
+        <tr><td>Practice</td><td>hear each syllable, then match its tone and meaning — or press 🎤 Say it and pronounce it correctly to move on automatically</td></tr>
         <tr><td>Phrasebook</td><td>collected phrases and supermarket words, saved in this browser</td></tr>
         <tr><td>Supermarket</td><td>walk to the end of the street (入口) and step inside — click any product or sign for its word, tones and pronunciation</td></tr>
         <tr><td>Keys</td><td>E open · F fullscreen · Esc close</td></tr>
@@ -780,6 +804,7 @@ SCRAP.UI = (() => {
       showHud: () => hud.classList.remove('hidden'),
       hideHud: () => hud.classList.add('hidden'),
       updateHud, toast, drawMinimap,
+      _micHeard: onMicAlts,
       openCard, closeCard, cardOpen, cardView,
       startQuiz,
       showPhrasebook, showResults,

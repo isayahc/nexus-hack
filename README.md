@@ -55,7 +55,10 @@ as the synthesized contour plays. Opening a card — or pressing **🔊 Hear wor
 playhead sweeps the syllables in sync with the audio. **PRACTICE THIS ORDER** runs the tone
 quiz (*which tone is «bēi»?* — each tone button draws and plays its contour)
 then a meaning quiz. Serving an order lights the stall, adds the phrase to the
-phrasebook and saves progress.
+phrasebook and saves progress. **🎤 Say it** (where the browser supports speech
+recognition) checks your pronunciation — say the word correctly and it
+completes the card for you: the order is served / the word is found and the
+game advances automatically.
 
 ### The supermarket (15 words, same world)
 

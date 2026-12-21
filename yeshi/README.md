@@ -40,7 +40,9 @@ Double-click `dist/yeshi.html`. Works offline.
      with the audio. Opening any word card plays it automatically.
      (Fallback if a clip were missing: device Mandarin voice → tone contours.)
    - **🎤 Say it** (only if the browser supports speech recognition) — hears
-     you and checks the words; labelled as a browser service that may be online.
+     you and checks the words; **pronounce it correctly and you move on
+     automatically** (order served → next marker; supermarket word → WORD
+     FOUND). Labelled as a browser service that may be online.
 4. **PRACTICE THIS ORDER** — for every syllable: *which tone is it?* (5 tone
    buttons, each drawing and playing its contour — the contour animates with
    the playhead as it plays), then pick the meaning. Wrong answers show and
