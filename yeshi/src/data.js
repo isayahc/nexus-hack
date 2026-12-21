@@ -50,6 +50,57 @@
   ];
   const GATE_SIGNS = [{ ch: '夜', py: 'yè' }, { ch: '市', py: 'shì' }];
 
+  // ---- Supermarket (free-explore scene) -------------------------------------------
+  // Each entry is a clickable word placed at an anchor (x, z) in the store.
+  // signY = height of its floating sign; big = wall/entrance sign size.
+  const GROCERY = [
+    { id: 'g-store', hanzi: '超市', en: 'Supermarket', note: 'chāo (super-) + shì (market) — the store itself.', signY: 3.3, big: true, x: 0, z: -14.3,
+      syllables: [{ hanzi: '超', py: 'chāo', tone: 1 }, { hanzi: '市', py: 'shì', tone: 4 }] },
+    { id: 'g-entrance', hanzi: '入口', en: 'Entrance', note: 'rù (enter) + kǒu (mouth / opening).', signY: 3.1, x: 0, z: 14.5,
+      syllables: [{ hanzi: '入', py: 'rù', tone: 4 }, { hanzi: '口', py: 'kǒu', tone: 3 }] },
+    { id: 'g-checkout', hanzi: '收银台', en: 'Checkout', note: 'shōu (receive) + yín (silver, i.e. money) + tái (counter).', signY: 2.9, x: 9.2, z: 10.9,
+      syllables: [{ hanzi: '收', py: 'shōu', tone: 1 }, { hanzi: '银', py: 'yín', tone: 2 }, { hanzi: '台', py: 'tái', tone: 2 }] },
+    { id: 'g-fruit', hanzi: '水果', en: 'Fruit', note: 'shuǐ (water) + guǒ (fruit) — “watery fruit”.', signY: 2.6, x: -9.5, z: 7.1,
+      syllables: [{ hanzi: '水', py: 'shuǐ', tone: 3 }, { hanzi: '果', py: 'guǒ', tone: 3 }] },
+    { id: 'g-apple', hanzi: '苹果', en: 'Apple', note: 'píng + guǒ — both rise-and-dip shapes: careful with the 2nd tone then 3rd.', signY: 2.1, x: -11, z: 9.9,
+      syllables: [{ hanzi: '苹', py: 'píng', tone: 2 }, { hanzi: '果', py: 'guǒ', tone: 3 }] },
+    { id: 'g-banana', hanzi: '香蕉', en: 'Banana', note: 'Both syllables are 1st tone — high and flat: xiāng jiāo.', signY: 2.1, x: -7.9, z: 9.9,
+      syllables: [{ hanzi: '香', py: 'xiāng', tone: 1 }, { hanzi: '蕉', py: 'jiāo', tone: 1 }] },
+    { id: 'g-veg', hanzi: '蔬菜', en: 'Vegetables', note: 'shū + cài — 菜 cài also means “dish / food”.', signY: 2.6, x: -9.8, z: 2.2,
+      syllables: [{ hanzi: '蔬', py: 'shū', tone: 1 }, { hanzi: '菜', py: 'cài', tone: 4 }] },
+    { id: 'g-milk', hanzi: '牛奶', en: 'Milk', note: 'niú (cow) + nǎi (milk).', signY: 2.2, x: -11.7, z: -2.5,
+      syllables: [{ hanzi: '牛', py: 'niú', tone: 2 }, { hanzi: '奶', py: 'nǎi', tone: 3 }] },
+    { id: 'g-water', hanzi: '水', en: 'Water', note: 'One syllable, 3rd tone: shuǐ — it dips down and rises.', signY: 2.2, x: -11.7, z: -6,
+      syllables: [{ hanzi: '水', py: 'shuǐ', tone: 3 }] },
+    { id: 'g-tea', hanzi: '茶', en: 'Tea', note: 'chá — 2nd tone, rising, like the “cha” in chai.', signY: 2.2, x: -11.7, z: -9.5,
+      syllables: [{ hanzi: '茶', py: 'chá', tone: 2 }] },
+    { id: 'g-noodles', hanzi: '方便面', en: 'Instant noodles', note: 'fāngbiàn (convenient) + miàn (noodles).', signY: 2.4, x: -4, z: -7,
+      syllables: [{ hanzi: '方', py: 'fāng', tone: 1 }, { hanzi: '便', py: 'biàn', tone: 4 }, { hanzi: '面', py: 'miàn', tone: 4 }] },
+    { id: 'g-rice', hanzi: '大米', en: 'Rice', note: 'dà (big) + mǐ (rice grain).', signY: 2.4, x: 0.5, z: -9.5,
+      syllables: [{ hanzi: '大', py: 'dà', tone: 4 }, { hanzi: '米', py: 'mǐ', tone: 3 }] },
+    { id: 'g-eggs', hanzi: '鸡蛋', en: 'Eggs', note: 'jī (chicken) + dàn (egg).', signY: 2.4, x: 5, z: -5.5,
+      syllables: [{ hanzi: '鸡', py: 'jī', tone: 1 }, { hanzi: '蛋', py: 'dàn', tone: 4 }] },
+    { id: 'g-bread', hanzi: '面包', en: 'Bread', note: 'miàn (flour) + bāo (bun) — “flour bun”.', signY: 2.4, x: 5, z: -1.5,
+      syllables: [{ hanzi: '面', py: 'miàn', tone: 4 }, { hanzi: '包', py: 'bāo', tone: 1 }] },
+    { id: 'g-icecream', hanzi: '冰淇淋', en: 'Ice cream', note: 'bīng (ice) + qí lín — a sound-borrowed word.', signY: 2.4, x: 10, z: -10.2,
+      syllables: [{ hanzi: '冰', py: 'bīng', tone: 1 }, { hanzi: '淇', py: 'qí', tone: 2 }, { hanzi: '淋', py: 'lín', tone: 2 }] },
+  ];
+
+  // Store bounds + fixture colliders (AABB in store-local metres).
+  const STORE = {
+    minX: -12.6, maxX: 12.6, minZ: -14.6, maxZ: 14.8,
+    colliders: [
+      { x0: -12.3, z0: 6.7, x1: -6.7, z1: 11.8 },     // fruit stand
+      { x0: -12.3, z0: -0.3, x1: -7.2, z1: 4.8 },     // vegetable stand
+      { x0: -13.0, z0: -12.3, x1: -10.5, z1: -0.7 },  // fridges
+      { x0: -4.95, z0: -12.3, x1: -3.05, z1: 1.25 },  // gondola 1
+      { x0: -0.45, z0: -12.3, x1: 1.45, z1: 1.25 },   // gondola 2
+      { x0: 4.05, z0: -12.3, x1: 5.95, z1: 1.25 },    // gondola 3
+      { x0: 7.7, z0: -12.3, x1: 12.3, z1: -8.2 },     // freezer
+      { x0: 6.2, z0: 9.2, x1: 12.3, z1: 12.8 },       // checkout
+    ],
+  };
+
   // Day 1 — six orders. Each order is a phrase used at a station.
   const MISSIONS = [
     { phrase: 'hello', station: 'gate', task: 'Greet the gate keeper', prompt: 'Walk down the market and say hello to the gate keeper.' },
@@ -97,7 +148,7 @@
   }
 
   SM.Data = {
-    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS,
+    TONES, PHRASES, STATIONS, MISSIONS, GATE_SIGNS, GROCERY, STORE,
     phraseById, stationById, pinyinOf, meaningOptions, normalizeHanzi, speechMatches,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -58,6 +58,26 @@ Double-click `dist/yeshi.html`. Works offline.
 | 5 | 谢谢 | xièxie | Thank you | lantern stall 灯 |
 | 6 | 再见 | zàijiàn | Goodbye | gate keeper |
 
+## The supermarket (free explore)
+
+The title screen's **🏪 SUPERMARKET · EXPLORE** button (or the 🏪 button in
+the HUD, which switches scenes) opens a bright, low-poly supermarket: fruit
+stand, vegetables, drinks fridges, three aisle shelves, freezer and checkout.
+Every sign and product carries hanzi + tone-marked pinyin (超市 chāoshì,
+入口 rùkǒu, 收银台 shōuyíntái, 水果 shuǐguǒ, 苹果 píngguǒ, 香蕉 xiāngjiāo,
+蔬菜 shūcài, 牛奶 niúnǎi, 水 shuǐ, 茶 chá, 方便面 fāngbiànmiàn, 大米 dàmǐ,
+鸡蛋 jīdàn, 面包 miànbāo, 冰淇淋 bīngqílín — 15 words).
+
+- **Click any product or sign** → its word card opens: ruby pinyin, English,
+  a memory note, the live tone strip (tap a syllable to hear the contour and
+  watch the playhead), Hear word, Say it, and a practice quiz. Walking up to
+  an item also shows a prompt (E).
+- Finished words turn their minimap dot green ("N / 15 words found"), join the
+  phrasebook under SUPERMARKET WORDS, and persist in localStorage.
+- Movement uses simple AABB collision against the fixtures (you slide along
+  shelves instead of walking through them); the minimap switches to a store
+  floor plan with fixture blocks, word dots and the player arrow.
+
 ## Tone audio (why it works offline)
 
 `src/data.js` stores each tone as Chao pitch-contour points (1st ˉ 55 flat,

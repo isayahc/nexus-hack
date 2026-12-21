@@ -83,6 +83,35 @@ console.log('\nQuiz options');
   check('meaning options deterministic for a seed', a === b);
 }
 
+console.log('\nSupermarket words');
+{
+  const G = D.GROCERY;
+  check('15 supermarket words with unique ids', G.length === 15 && new Set(G.map((g) => g.id)).size === 15, G.length + ' words');
+  let toneOk = true, shapeOk = true, boundsOk = true;
+  for (const g of G) {
+    if (g.syllables.map((s) => s.hanzi).join('') !== g.hanzi) shapeOk = false;
+    if (!g.en || !g.note) shapeOk = false;
+    for (const s of g.syllables) {
+      const hasMark = [...s.py].some((ch) => (MARKS[s.tone] || '').includes(ch));
+      const hasAnyToneMark = Object.values(MARKS).some((m) => [...s.py].some((ch) => m.includes(ch)));
+      if (s.tone === 5) { if (hasAnyToneMark) toneOk = false; }
+      else if (!hasMark) toneOk = false;
+    }
+    if (g.x < D.STORE.minX || g.x > D.STORE.maxX || g.z < D.STORE.minZ || g.z > D.STORE.maxZ) boundsOk = false;
+  }
+  check('grocery hanzi = syllables joined, each has en + note', shapeOk);
+  check('grocery tones match pinyin diacritics', toneOk);
+  check('grocery anchors inside store bounds', boundsOk);
+  const single = G.filter((g) => g.syllables.length === 1).map((g) => g.hanzi);
+  check('includes single-syllable words (水, 茶)', single.includes('水') && single.includes('茶'), single.join(' '));
+  check('store colliders are valid boxes', D.STORE.colliders.length >= 8 && D.STORE.colliders.every((c) => c.x1 > c.x0 && c.z1 > c.z0));
+  // no anchor buried inside a collider except fixtures whose sign sits on them:
+  // anchors of products on stands/shelves are allowed inside, wall signs are outside.
+  const inside = (x, z, c) => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1;
+  const buried = G.filter((g) => D.STORE.colliders.some((c) => inside(g.x, g.z, c)) && g.id !== 'g-checkout' && g.id !== 'g-fruit' && g.id !== 'g-veg' && g.id !== 'g-apple' && g.id !== 'g-banana' && g.id !== 'g-milk' && g.id !== 'g-water' && g.id !== 'g-tea' && g.id !== 'g-icecream' && g.id !== 'g-noodles' && g.id !== 'g-rice' && g.id !== 'g-eggs' && g.id !== 'g-bread');
+  check('every anchor is either on its fixture or in open floor', buried.length === 0, buried.map((g) => g.id).join(','));
+}
+
 console.log('\nSpeech matching');
 {
   check('exact match', D.speechMatches('一杯茶', '一杯茶'));

@@ -88,10 +88,14 @@ SCRAP.UI = (() => {
           <button class="big yellow" id="btn-start">START THE EVENING&ensp;›</button>
           <button class="big ghost" id="btn-help">?</button>
         </div>
+        <div class="row">
+          <button class="big" id="btn-explore">🏪 SUPERMARKET&ensp;·&ensp;EXPLORE</button>
+        </div>
         <p class="sub">Sound is synthesized offline · no install · works in one file</p>
       </div>`;
     const startB = title.querySelector('#btn-start');
     startB.onclick = () => api.start(false);
+    title.querySelector('#btn-explore').onclick = () => api.explore();
     title.querySelector('#btn-help').onclick = () => api.help();
 
     // ================= HUD =================
@@ -104,7 +108,8 @@ SCRAP.UI = (() => {
     const fpsL = el('span', 'dim fps', tr, '-- fps');
     const btn = (label, title, fn) => { const b = el('button', 'hbtn', tr, label); b.title = title; b.onclick = fn; return b; };
     const audioB = btn('🔊', 'sound on/off', () => { audioB.textContent = api.mute() ? '🔇' : '🔊'; });
-    btn('📖 PHRASEBOOK', 'learned phrases', () => api.phrasebook());
+    const storeB = btn('🏪 SUPERMARKET', 'switch scene: night market / supermarket', () => api.toggleScene());
+    btn('📖 PHRASEBOOK', 'learned words', () => api.phrasebook());
     const fsB = btn('⛶', 'fullscreen', () => api.fullscreen());
     fsB.classList.add('hide-mobile');
     btn('?', 'help', () => api.help());
@@ -126,6 +131,7 @@ SCRAP.UI = (() => {
       const c = mapCv.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
+      if (info.mode === 'market') { drawMarketMap(c, W, H, info); return; }
       const padY = 10;
       const X = (x) => W / 2 + (x / 9.5) * (W / 2 - 12);
       const Y = (z) => padY + ((z + 27) / 51) * (H - padY * 2);   // top = far gate, bottom = entrance
@@ -204,7 +210,53 @@ SCRAP.UI = (() => {
       c.restore();
     }
 
-    // ================= PHRASE CARD =================
+    // supermarket map: store outline, fixtures, word dots (found = green), player arrow
+    function drawMarketMap(c, W, H, info) {
+      const S = SCRAP.Data.STORE;
+      const X = (x) => W / 2 + (x / 14.5) * (W / 2 - 8);
+      const Y = (z) => 8 + ((z + 15.5) / 31.5) * (H - 16);
+      // store floor
+      c.fillStyle = 'rgba(221,216,203,0.13)';
+      c.strokeStyle = 'rgba(221,216,203,0.6)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.rect(X(-13.5), Y(-15.5), X(13.5) - X(-13.5), Y(15) - Y(-15.5));
+      c.fill(); c.stroke();
+      // fixtures
+      c.fillStyle = 'rgba(221,216,203,0.22)';
+      c.strokeStyle = 'rgba(221,216,203,0.45)';
+      c.lineWidth = 1;
+      for (const k of S.colliders) {
+        c.beginPath();
+        c.rect(X(k.x0), Y(k.z0), X(k.x1) - X(k.x0), Y(k.z1) - Y(k.z0));
+        c.fill(); c.stroke();
+      }
+      // entrance gap mark
+      c.fillStyle = '#5bd68a';
+      c.fillRect(X(-2.3), Y(15) - 1.5, X(2.3) - X(-2.3), 3);
+      // word dots
+      const found = info.foundGrocery || new Set();
+      for (const g of SCRAP.Data.GROCERY) {
+        const px = X(g.x), py = Y(g.z);
+        const ok = found.has(g.id);
+        c.fillStyle = ok ? '#5bd68a' : '#ffd27a';
+        c.beginPath(); c.arc(px, py, ok ? 3.2 : 2.6, 0, Math.PI * 2); c.fill();
+        if (ok) { c.strokeStyle = 'rgba(91,214,138,0.5)'; c.lineWidth = 1; c.beginPath(); c.arc(px, py, 5.2, 0, Math.PI * 2); c.stroke(); }
+      }
+      // player arrow
+      const px = X(info.player.x), py = Y(info.player.z);
+      c.fillStyle = 'rgba(245,200,75,0.25)';
+      c.beginPath(); c.arc(px, py, 8, 0, Math.PI * 2); c.fill();
+      c.save();
+      c.translate(px, py);
+      c.rotate(Math.atan2(Math.sin(info.player.yaw), -Math.cos(info.player.yaw)));
+      c.fillStyle = '#f5c84b';
+      c.strokeStyle = '#1a1408'; c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(0, -7); c.lineTo(4.8, 5); c.lineTo(0, 2.6); c.lineTo(-4.8, 5);
+      c.closePath(); c.fill(); c.stroke();
+      c.restore();
+    }
     const cardWrap = el('div', 'modal hidden', root);
     const cardEl = el('div', 'panel card', cardWrap);
     let card = null;
@@ -376,7 +428,7 @@ SCRAP.UI = (() => {
         </div>
         <div class="microw hidden" id="card-microw"></div>
         <div class="cardrow">
-          <button class="big yellow" id="card-practice">${card.review ? 'PRACTICE AGAIN ›' : 'PRACTICE THIS ORDER ›'}</button>
+          <button class="big yellow" id="card-practice">${card.practiceText || (card.review ? 'PRACTICE THIS WORD ›' : 'PRACTICE THIS ORDER ›')}</button>
           <button class="hbtn" id="card-skip">later</button>
         </div>
         <p class="fine">Tone audio is synthesized on this device (offline) — the dot rides each pitch contour as it plays. ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}</p>`;
@@ -514,7 +566,7 @@ SCRAP.UI = (() => {
       const p = card.phrase;
       card.view = 'done';
       cardEl.innerHTML = `
-        <div class="chip">${card.label} · SERVED</div>
+        <div class="chip">${card.label} · ${card.review ? 'LEARNED' : 'SERVED'}</div>
         <div class="done-mark">✓</div>
         <div class="hanzi small ruby-h">${rubyHanzi(p)}</div>
         <div class="syls">${toneChips(p, -1)}</div>
@@ -522,7 +574,7 @@ SCRAP.UI = (() => {
         <div class="en">${p.en}</div>
         <p class="note">${card.localRight} right · ${card.localWrong} to review</p>
         <div class="cardrow">
-          <button class="big yellow" id="card-back">BACK TO THE MARKET ›</button>
+          <button class="big yellow" id="card-back">${card.backText || 'BACK TO THE MARKET ›'}</button>
         </div>`;
       mountStrip();
       cardEl.querySelectorAll('.syl').forEach((b) => {
@@ -541,7 +593,8 @@ SCRAP.UI = (() => {
     }
 
     function openCard(opts) {
-      card = { phrase: opts.phrase, station: opts.station, review: !!opts.review, label: opts.label, selIdx: 0, view: 'learn' };
+      card = { phrase: opts.phrase, station: opts.station, review: !!opts.review, label: opts.label, selIdx: 0, view: 'learn',
+               backText: opts.backText, practiceText: opts.practiceText };
       cardWrap.classList.remove('hidden');
       renderLearn();
     }
@@ -557,9 +610,9 @@ SCRAP.UI = (() => {
     // ================= PHRASEBOOK =================
     const pbWrap = el('div', 'modal hidden', root);
     const pbEl = el('div', 'panel card wide', pbWrap);
-    function showPhrasebook(learned) {
-      pbWrap.classList.remove('hidden');
-      const list = learned.map((p) => `
+    let pbList = [];
+    function pbRow(p) {
+      return `
         <div class="pbrow">
           <div class="pb-main">
             <b class="pbhz">${p.hanzi}</b>
@@ -567,17 +620,28 @@ SCRAP.UI = (() => {
             <span class="dim">${p.en}</span>
           </div>
           <button class="hbtn pb-say" data-ph="${p.id}">🔊</button>
-        </div>`).join('');
+        </div>`;
+    }
+    function showPhrasebook(learned, grocery) {
+      grocery = grocery || [];
+      pbList = [...learned, ...grocery];
+      pbWrap.classList.remove('hidden');
+      const body = [
+        learned.length ? '<div class="pbsub">NIGHT MARKET PHRASES</div>' + learned.map(pbRow).join('') : '',
+        grocery.length ? '<div class="pbsub">SUPERMARKET WORDS</div>' + grocery.map(pbRow).join('') : '',
+        (!learned.length && !grocery.length) ? '<p class="dim">No words yet — serve an order at a lit stall or explore the supermarket to collect words.</p>' : '',
+      ].join('');
       pbEl.innerHTML = `
         <button class="x" id="pb-x">✕</button>
         <div class="chip">PHRASEBOOK</div>
-        ${learned.length ? list : '<p class="dim">No phrases yet — serve an order at a lit stall to collect one.</p>'}
-        <p class="fine">Tap a syllable to hear its tone contour · 🔊 plays the whole phrase with your device voice if available.</p>`;
+        ${body}
+        <p class="fine">Tap a syllable to hear its tone contour · 🔊 plays the whole word with your device voice if available.</p>`;
       pbEl.querySelector('#pb-x').onclick = () => pbWrap.classList.add('hidden');
       pbEl.querySelectorAll('.syl').forEach((b) => { b.onclick = () => A.playTone(+b.dataset.t); });
       pbEl.querySelectorAll('.pb-say').forEach((b) => {
         b.onclick = () => {
-          const p = D.phraseById(b.dataset.ph);
+          const p = pbList.find((x) => x.id === b.dataset.ph);
+          if (!p) return;
           if (!A.speak(p.hanzi)) A.playPhrase(p.syllables);
         };
       });
@@ -618,7 +682,8 @@ SCRAP.UI = (() => {
         <tr><td>Order</td><td>a gold marker floats over the next stall — walk up and open the order (E or the button)</td></tr>
         <tr><td>Tones</td><td>each syllable has a colour and a pitch contour: 1st ˉ flat · 2nd ˊ rising · 3rd ˇ dipping · 4th ˋ falling · neutral · light</td></tr>
         <tr><td>Practice</td><td>hear each syllable, then match its tone and meaning</td></tr>
-        <tr><td>Phrasebook</td><td>collected phrases, saved in this browser</td></tr>
+        <tr><td>Phrasebook</td><td>collected phrases and supermarket words, saved in this browser</td></tr>
+        <tr><td>Supermarket</td><td>🏪 button or the title screen — a bright store to explore: click any product or sign for its word, tones and pronunciation</td></tr>
       </table>
       <p class="fine">Tone contours are synthesized on this device with Web Audio — they work offline in this single file. The optional “Hear word” voice is your device's Mandarin voice (if installed). The optional 🎤 “Say it” uses your browser's speech recognition, which may send audio to an online service and needs microphone permission.</p>`;
     helpEl.querySelector('#help-x').onclick = () => helpWrap.classList.add('hidden');
@@ -626,14 +691,24 @@ SCRAP.UI = (() => {
     // ================= HUD updates =================
     function updateHud(info) {
       // info: { mission, missionIndex, missionCount, stationLabel, prompt, fps, doneCount }
-      if (info.mission) {
+      if (info.explore) {
+        missionL.innerHTML = `<small>SUPERMARKET · FREE EXPLORE</small><b>Click any product or sign — see the word, hear the tones</b>`;
+        dotsL.innerHTML = `<span class="dim">${info.explore.found} / ${info.explore.total} words found</span>`;
+      } else if (info.mission) {
         missionL.innerHTML = `<small>ORDER ${info.missionIndex + 1} / ${info.missionCount} · ${info.stationLabel}</small><b>${info.mission.task}</b>`;
+        let dots = '';
+        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
+        dotsL.innerHTML = dots;
       } else {
         missionL.innerHTML = `<small>ALL ORDERS SERVED</small><b>The market is yours — revisit any stall to review</b>`;
+        let dots = '';
+        for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
+        dotsL.innerHTML = dots;
       }
-      let dots = '';
-      for (let i = 0; i < info.missionCount; i++) dots += `<i class="${i < info.doneCount ? 'on' : ''}"></i>`;
-      dotsL.innerHTML = dots;
+      storeB.textContent = info.mode === 'market' ? '🏮 NIGHT MARKET' : '🏪 SUPERMARKET';
+      hint.textContent = info.mode === 'market'
+        ? 'WASD / arrows or tap to walk · click a product or sign to see the word'
+        : 'WASD / arrows or tap the street to walk · walk up to a lit stall';
       fpsL.textContent = info.fps + ' fps';
       if (info.prompt) { promptB.textContent = info.prompt; promptB.classList.remove('hidden'); }
       else promptB.classList.add('hidden');

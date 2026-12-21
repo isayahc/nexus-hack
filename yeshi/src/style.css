@@ -103,6 +103,8 @@ canvas#gl { position:fixed; inset:0; width:100%; height:100%; display:block; tou
 .done-mark { text-align:center; font-size:54px; color:var(--good); line-height:1; margin:8px 0 0; }
 .done-title { font-size:26px; margin:8px 0 14px; text-align:center; }
 
+.pbsub { font-size:11px; letter-spacing:.16em; color:var(--dim); margin:12px 0 2px; }
+.pbsub:first-of-type { margin-top:6px; }
 .pbrow { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
 .pbrow:first-of-type { border-top:none; }
 .pb-main { flex:1; display:flex; flex-direction:column; gap:3px; align-items:flex-start; }
