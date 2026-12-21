@@ -86,13 +86,21 @@ SCRAP.UI = (() => {
         <p class="tag">Learn Mandarin one order at a time.<br>Walk the market, hear the tones, serve six orders — then step into the supermarket.</p>
         <div class="row">
           <button class="big yellow" id="btn-start">START THE EVENING&ensp;›</button>
+          <button class="big ghost" id="btn-fs" title="fullscreen (F)">⛶</button>
           <button class="big ghost" id="btn-help">?</button>
         </div>
         <p class="sub">Sound is synthesized offline · no install · works in one file</p>
       </div>`;
     const startB = title.querySelector('#btn-start');
     startB.onclick = () => api.start(false);
+    const fsButtons = [];
+    const titleFs = title.querySelector('#btn-fs');
+    titleFs.onclick = () => api.fullscreen();
+    fsButtons.push(titleFs);
     title.querySelector('#btn-help').onclick = () => api.help();
+    document.addEventListener('fullscreenchange', () => {
+      for (const b of fsButtons) b.textContent = document.fullscreenElement ? '🗗' : '⛶';
+    });
 
     // ================= HUD =================
     const hud = el('div', 'hud-root hidden', root);
@@ -105,8 +113,9 @@ SCRAP.UI = (() => {
     const btn = (label, title, fn) => { const b = el('button', 'hbtn', tr, label); b.title = title; b.onclick = fn; return b; };
     const audioB = btn('🔊', 'sound on/off', () => { audioB.textContent = api.mute() ? '🔇' : '🔊'; });
     btn('📖 PHRASEBOOK', 'learned words', () => api.phrasebook());
-    const fsB = btn('⛶', 'fullscreen', () => api.fullscreen());
+    const fsB = btn('⛶', 'fullscreen (F)', () => api.fullscreen());
     fsB.classList.add('hide-mobile');
+    fsButtons.push(fsB);
     btn('?', 'help', () => api.help());
 
     const promptB = el('button', 'prompt hidden', hud, '');
@@ -417,7 +426,7 @@ SCRAP.UI = (() => {
           <button class="big yellow" id="card-practice">${card.practiceText || (card.review ? 'PRACTICE THIS WORD ›' : 'PRACTICE THIS ORDER ›')}</button>
           <button class="hbtn" id="card-skip">later</button>
         </div>
-        <p class="fine">Tone audio is synthesized on this device (offline) — the dot rides each pitch contour as it plays. ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}</p>`;
+        <p class="fine">Tone audio is synthesized on this device (offline) — the dot rides each pitch contour as it plays. ${A.hasDeviceVoice() ? 'The word voice is your device\'s Mandarin voice.' : ''} ${A.recognitionAvailable() ? 'Speech recognition is your browser\'s service and may use the internet.' : ''}${A.recognitionAvailable() && location.protocol === 'file:' ? ' Local file: browsers can\'t remember microphone permission for file:// pages, so they ask each time — opened from a web address it asks only once.' : ''}</p>`;
       mountStrip();
       cardEl.querySelector('#card-x').onclick = () => closeCard();
       cardEl.querySelector('#card-skip').onclick = () => closeCard();
@@ -441,6 +450,15 @@ SCRAP.UI = (() => {
       cardEl.querySelector('#card-practice').onclick = () => startQuiz();
     }
 
+    const MIC_ERR = {
+      'not-allowed': 'Microphone permission was blocked — allow the mic for this page (lock icon in the address bar), then press Say it again.',
+      'service-not-allowed': 'Speech recognition is not allowed in this browser right now.',
+      'audio-capture': 'No microphone was found. The tone buttons still work offline.',
+      'no-speech': 'Didn’t hear anything — press Say it and speak clearly.',
+      'network': 'The browser’s speech service is unreachable (it may be online-only). The tone buttons still work offline.',
+      'language-not-supported': 'This browser can’t recognise Mandarin (zh-CN). The tone buttons still work offline.',
+      'aborted': '',
+    };
     function startMic() {
       const row = cardEl.querySelector('#card-microw');
       const micB = cardEl.querySelector('#card-mic');
@@ -457,7 +475,12 @@ SCRAP.UI = (() => {
           if (ok) A.correct(); else A.wrong();
         },
         onError(err) {
-          row.innerHTML = `<span class="dim">Microphone unavailable (${err}). The tone buttons still work offline.</span>`;
+          const msg = MIC_ERR[err];
+          if (msg !== undefined) {
+            if (msg) row.innerHTML = `<span class="dim">${msg}</span>`;
+          } else {
+            row.innerHTML = `<span class="dim">Microphone unavailable (${err}). The tone buttons still work offline.</span>`;
+          }
         },
         onEnd() { micB.disabled = false; },
       });
@@ -669,7 +692,8 @@ SCRAP.UI = (() => {
         <tr><td>Tones</td><td>each syllable has a colour and a pitch contour: 1st ˉ flat · 2nd ˊ rising · 3rd ˇ dipping · 4th ˋ falling · neutral · light</td></tr>
         <tr><td>Practice</td><td>hear each syllable, then match its tone and meaning</td></tr>
         <tr><td>Phrasebook</td><td>collected phrases and supermarket words, saved in this browser</td></tr>
-        <tr><td>Supermarket</td><td>🏪 button or the title screen — a bright store to explore: click any product or sign for its word, tones and pronunciation</td></tr>
+        <tr><td>Supermarket</td><td>walk to the end of the street (入口) and step inside — click any product or sign for its word, tones and pronunciation</td></tr>
+        <tr><td>Keys</td><td>E open · F fullscreen · Esc close</td></tr>
       </table>
       <p class="fine">Tone contours are synthesized on this device with Web Audio — they work offline in this single file. The optional “Hear word” voice is your device's Mandarin voice (if installed). The optional 🎤 “Say it” uses your browser's speech recognition, which may send audio to an online service and needs microphone permission.</p>`;
     helpEl.querySelector('#help-x').onclick = () => helpWrap.classList.add('hidden');

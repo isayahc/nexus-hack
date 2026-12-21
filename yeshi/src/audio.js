@@ -134,17 +134,32 @@
   }
 
   // ---- optional: speech recognition -------------------------------------------------
+  // One recognizer instance is reused for every "Say it" press (creating a new
+  // instance each time makes some browsers re-prompt). Note: browsers cannot
+  // remember microphone permission for file:// pages (opaque origin), so they
+  // ask each time there; over http(s) they ask once and remember.
+  let recognizer = null;
+  function getRecognizer() {
+    if (recognizer) return recognizer;
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Ctor) return null;
+    recognizer = new Ctor();
+    recognizer.lang = 'zh-CN';
+    recognizer.interimResults = false;
+    recognizer.maxAlternatives = 3;
+    return recognizer;
+  }
   function recognitionAvailable() {
     return typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
-  // listen({onResult(heardText), onError(msg), onEnd()}) -> stop()
+  function micPermission() {
+    if (typeof navigator === 'undefined' || !navigator.permissions || !navigator.permissions.query) return Promise.resolve('unknown');
+    return navigator.permissions.query({ name: 'microphone' }).then((s) => s.state).catch(() => 'unknown');
+  }
+  // listen({onResult(heardTexts), onError(msg), onEnd()}) -> stop()
   function listen(handlers) {
-    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Ctor) { handlers.onError && handlers.onError('unsupported'); return () => {}; }
-    const rec = new Ctor();
-    rec.lang = 'zh-CN';
-    rec.interimResults = false;
-    rec.maxAlternatives = 3;
+    const rec = getRecognizer();
+    if (!rec) { handlers.onError && handlers.onError('unsupported'); return () => {}; }
     let done = false;
     rec.onresult = (ev) => {
       done = true;
@@ -155,7 +170,18 @@
     };
     rec.onerror = (ev) => { done = true; handlers.onError && handlers.onError(ev.error || 'error'); };
     rec.onend = () => { handlers.onEnd && handlers.onEnd(done); };
-    try { rec.start(); } catch (e) { handlers.onError && handlers.onError('start-failed'); return () => {}; }
+    try {
+      rec.start();
+    } catch (e) {
+      // InvalidStateError: previous session still finishing — abort and retry once
+      if (e && e.name === 'InvalidStateError') {
+        try { rec.abort(); rec.start(); }
+        catch (e2) { handlers.onError && handlers.onError('start-failed'); return () => {}; }
+      } else {
+        handlers.onError && handlers.onError('start-failed');
+        return () => {};
+      }
+    }
     return () => { try { rec.abort(); } catch (e) {} };
   }
 
@@ -164,7 +190,7 @@
 
   SM.Audio = {
     playTone, playPhrase, phraseTimings, correct, wrong, ui, fanfare,
-    hasDeviceVoice, speak, recognitionAvailable, listen,
+    hasDeviceVoice, speak, recognitionAvailable, micPermission, listen,
     toggleMute, isMuted, hz,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

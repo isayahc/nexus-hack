@@ -175,8 +175,15 @@ window.SCRAP = window.SCRAP || {};
 
   // --- input ---------------------------------------------------------------------------------
   window.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    // typing in the question box must not move the courier or fire shortcuts
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+      if (ev.key === 'Escape') { ui.closeAllModals(); if (t.blur) t.blur(); }
+      return;
+    }
     const k = ev.key.toLowerCase();
     keys[k] = true;
+    if (k === 'f') { api.fullscreen(); ev.preventDefault(); return; }
     if (state.mode === 'title') return;
     if (k === 'e' && !ui.cardOpen()) {
       const pick = nearestPick();
